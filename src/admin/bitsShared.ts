@@ -53,3 +53,25 @@ export function inr(amount: number): string {
 export function truncate(text: string, max: number): string {
   return text.length > max ? text.slice(0, max - 1) + '…' : text
 }
+
+/** Download a table as CSV — the ops team's escape hatch for ad-hoc work. */
+export function downloadCsv(filename: string, rows: Array<Array<string | number>>): void {
+  const body = rows
+    .map((row) =>
+      row
+        .map((cell) => {
+          const value = String(cell ?? '')
+          return /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value
+        })
+        .join(','),
+    )
+    .join('\r\n')
+  const url = URL.createObjectURL(new Blob([body], { type: 'text/csv;charset=utf-8' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
+}

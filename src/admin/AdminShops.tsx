@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useDialogFocus } from '../hooks/useDialogFocus'
 import { TableSkeleton } from '../components/Skeletons'
-import type { AdminShopEntry } from '../business/shop'
+import { feeExpired, type AdminShopEntry } from '../business/shop'
+import type { AdminUserEntry } from '../business/adminUsers'
 import { StatusChip } from './bits'
 import {
   DOC_LABEL,
@@ -15,8 +16,11 @@ type Verdict = 'verified' | 'failed'
 
 type Props = {
   shops: AdminShopEntry[]
+  users: AdminUserEntry[]
   loading: boolean
+  selectedShopUid?: string | null
   onSetVerification: (uid: string, verdict: Verdict, note?: string) => Promise<void>
+  onSetHoliday: (uid: string, paused: boolean) => Promise<void>
 }
 
 type FilterKey = 'all' | 'verified' | 'pending' | 'failed' | 'setup'
@@ -31,10 +35,15 @@ const FILTERS: Array<{ key: FilterKey; label: string }> = [
 
 /** The shops tab: searchable, filterable table of every merchant plus a
     detail drawer where verifications are approved or rejected. */
-export default function AdminShops({ shops, loading, onSetVerification }: Props) {
+export default function AdminShops({ shops, users, loading, selectedShopUid, onSetVerification, onSetHoliday }: Props) {
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<FilterKey>('all')
   const [openUid, setOpenUid] = useState<string | null>(null)
+
+  // The Overview's "latest activity" rows jump straight into this drawer.
+  useEffect(() => {
+    if (selectedShopUid) setOpenUid(selectedShopUid)
+  }, [selectedShopUid])
 
   const counts: Record<FilterKey, number> = {
     all: shops.length,
@@ -50,7 +59,8 @@ export default function AdminShops({ shops, loading, onSetVerification }: Props)
     if (filter !== 'all' && statusOf(entry.shop) !== filter) return false
     if (!q) return true
     const shop = entry.shop
-    return [shop.name, shop.ownerName, shop.customerPhone, shop.address, shop.gstin].some(
+    const email = users.find((user) => user.uid === entry.uid)?.email ?? ''
+    return [shop.name, shop.ownerName, shop.customerPhone, shop.address, shop.gstin, email, entry.uid].some(
       (field) => (field ?? '').toLowerCase().includes(q),
     )
   })
@@ -67,7 +77,7 @@ export default function AdminShops({ shops, loading, onSetVerification }: Props)
         <input
           className="admin-search"
           type="search"
-          placeholder="Search name, owner, phone, GSTIN…"
+          placeholder="Search name, owner, phone, email, GSTIN, uid…"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           aria-label="Search shops"
@@ -78,6 +88,7 @@ export default function AdminShops({ shops, loading, onSetVerification }: Props)
               key={entry.key}
               type="button"
               className={`admin-filter${filter === entry.key ? ' is-active' : ''}`}
+              aria-pressed={filter === entry.key}
               onClick={() => setFilter(entry.key)}
             >
               {entry.label} · {counts[entry.key]}
@@ -109,16 +120,19 @@ export default function AdminShops({ shops, loading, onSetVerification }: Props)
             </thead>
             <tbody>
               {rows.map((entry) => (
-                <tr
-                  key={entry.uid}
-                  className="admin-tablerow"
-                  onClick={() => setOpenUid(entry.uid)}
-                >
+                <tr key={entry.uid} className="admin-tablerow">
                   <td data-label="Shop">
-                    <span className="admin-cellmain">
-                      {entry.shop.name || 'Unnamed shop'}
-                    </span>
-                    <span className="admin-cellsub">{entry.shop.category || '—'}</span>
+                    <button
+                      type="button"
+                      className="admin-shopopen"
+                      onClick={() => setOpenUid(entry.uid)}
+                      aria-label={`Open ${entry.shop.name || 'shop'} details`}
+                    >
+                      <span className="admin-cellmain">
+                        {entry.shop.name || 'Unnamed shop'}
+                      </span>
+                      <span className="admin-cellsub">{entry.shop.category || '—'}</span>
+                    </button>
                   </td>
                   <td data-label="Owner">{entry.shop.ownerName || '—'}</td>
                   <td data-label="Phone">
@@ -132,9 +146,14 @@ export default function AdminShops({ shops, loading, onSetVerification }: Props)
                   <td data-label="Doc">{DOC_LABEL[entry.shop.docKind]}</td>
                   <td data-label="Fee">
                     {entry.shop.paymentDone ? (
-                      <span className="admin-feepaid" title={entry.shop.paymentId}>
-                        ₹1,000
-                      </span>
+                      <>
+                        <span className="admin-feepaid" title={entry.shop.paymentId}>
+                          ₹1,000
+                        </span>
+                        {feeExpired(entry.shop) && (
+                          <span className="admin-chip admin-chip-failed">Lapsed</span>
+                        )}
+                      </>
                     ) : (
                       '—'
                     )}
@@ -155,8 +174,10 @@ export default function AdminShops({ shops, loading, onSetVerification }: Props)
       {open && (
         <ShopDrawer
           entry={open}
+          email={users.find((user) => user.uid === open.uid)?.email ?? ''}
           onClose={() => setOpenUid(null)}
           onSetVerification={onSetVerification}
+          onSetHoliday={onSetHoliday}
         />
       )}
     </>
@@ -166,16 +187,21 @@ export default function AdminShops({ shops, loading, onSetVerification }: Props)
 /** Slide-over with the full record and the verify / reject actions. */
 function ShopDrawer({
   entry,
+  email,
   onClose,
   onSetVerification,
+  onSetHoliday,
 }: {
   entry: AdminShopEntry
+  email: string
   onClose: () => void
   onSetVerification: Props['onSetVerification']
+  onSetHoliday: Props['onSetHoliday']
 }) {
   const { shop, uid } = entry
   const status = statusOf(shop)
   const [rejecting, setRejecting] = useState(false)
+  const [confirmVerify, setConfirmVerify] = useState(false)
   const [note, setNote] = useState('')
   const [working, setWorking] = useState(false)
   const [actionError, setActionError] = useState('')
@@ -183,12 +209,25 @@ function ShopDrawer({
   // This drawer had no Escape handler at all — the hook supplies it here.
   useDialogFocus(drawerRef, { escape: true, onClose })
 
+  async function toggleHoliday(): Promise<void> {
+    setWorking(true)
+    setActionError('')
+    try {
+      await onSetHoliday(uid, shop.holidayMode !== true)
+    } catch {
+      setActionError('Could not change the holiday switch. Try again.')
+    } finally {
+      setWorking(false)
+    }
+  }
+
   async function act(verdict: Verdict, withNote = ''): Promise<void> {
     setWorking(true)
     setActionError('')
     try {
       await onSetVerification(uid, verdict, withNote)
       setRejecting(false)
+      setConfirmVerify(false)
       setNote('')
     } catch {
       setActionError(
@@ -295,6 +334,10 @@ function ShopDrawer({
             </dd>
           </div>
           <div>
+            <dt>Email</dt>
+            <dd>{email || '—'}</dd>
+          </div>
+          <div>
             <dt>Shop UID</dt>
             <dd className="admin-mono">{uid}</dd>
           </div>
@@ -307,14 +350,14 @@ function ShopDrawer({
         {actionError && <p className="admin-actionerror">{actionError}</p>}
 
         <div className="admin-actions">
-          {status !== 'verified' && (
+          {status !== 'verified' && !confirmVerify && (
             <button
               type="button"
               className="admin-btn admin-btn-verify"
               disabled={working}
-              onClick={() => void act('verified')}
+              onClick={() => setConfirmVerify(true)}
             >
-              Mark verified
+              Mark verified…
             </button>
           )}
           {status !== 'failed' && !rejecting && (
@@ -365,6 +408,31 @@ function ShopDrawer({
             </div>
           </div>
         )}
+
+        {confirmVerify && (
+          <div className="admin-rejectbox">
+            <p>Mark this shop verified? The merchant is notified immediately.</p>
+            <div className="admin-rejectrow">
+              <button
+                type="button"
+                className="admin-btn admin-btn-verify"
+                disabled={working}
+                onClick={() => void act('verified')}
+              >
+                Confirm verification
+              </button>
+              <button type="button" className="admin-ghostbtn" onClick={() => setConfirmVerify(false)}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="admin-actions admin-actions-secondary">
+          <button type="button" className="admin-ghostbtn" disabled={working} onClick={() => void toggleHoliday()}>
+            {shop.holidayMode ? 'Resume public offers' : 'Pause public offers'}
+          </button>
+        </div>
       </aside>
     </>
   )

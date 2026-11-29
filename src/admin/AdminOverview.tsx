@@ -1,5 +1,5 @@
 import { OverviewSkeleton } from '../components/Skeletons'
-import type { AdminOfferEntry, AdminShopEntry } from '../business/shop'
+import { feeExpired, type AdminOfferEntry, type AdminShopEntry } from '../business/shop'
 import { StatusChip } from './bits'
 import { formatWhen, inr, statusOf, truncate } from './bitsShared'
 
@@ -7,10 +7,11 @@ type Props = {
   shops: AdminShopEntry[]
   offers: AdminOfferEntry[]
   loading: boolean
+  onOpenShop: (uid: string) => void
 }
 
 /** The overview tab: live totals, fee revenue, and the latest shop activity. */
-export default function AdminOverview({ shops, offers, loading }: Props) {
+export default function AdminOverview({ shops, offers, loading, onOpenShop }: Props) {
   if (loading) {
     return <OverviewSkeleton />
   }
@@ -31,6 +32,8 @@ export default function AdminOverview({ shops, offers, loading }: Props) {
     { cap: 'Failed', num: String(failed), tone: ' admin-stat-red' },
     { cap: 'Verification fees', num: inr(paid * 1000), tone: ' admin-stat-orange' },
     { cap: 'Offers', num: String(offers.length), tone: '' },
+    { cap: 'Live offers', num: String(offers.filter((entry) => entry.offer.status === 'live').length), tone: ' admin-stat-green' },
+    { cap: 'Fee lapsed', num: String(shops.filter((entry) => feeExpired(entry.shop)).length), tone: ' admin-stat-red' },
   ]
 
   return (
@@ -54,16 +57,22 @@ export default function AdminOverview({ shops, offers, loading }: Props) {
           <ul className="admin-feed">
             {shops.slice(0, 6).map((entry) => (
               <li key={entry.uid} className="admin-feedrow">
-                <span className="admin-feedmain">
-                  <strong>{entry.shop.name || 'Unnamed shop'}</strong>
-                  <span className="admin-feedsub">
-                    {entry.shop.address ? truncate(entry.shop.address, 46) : '—'}
+                <button
+                  type="button"
+                  className="admin-feedopen"
+                  onClick={() => onOpenShop(entry.uid)}
+                >
+                  <span className="admin-feedmain">
+                    <strong>{entry.shop.name || 'Unnamed shop'}</strong>
+                    <span className="admin-feedsub">
+                      {entry.shop.address ? truncate(entry.shop.address, 46) : '—'}
+                    </span>
                   </span>
-                </span>
-                <StatusChip status={statusOf(entry.shop)} />
-                <span className="admin-feedwhen">
-                  {formatWhen(entry.shop.updatedAt)}
-                </span>
+                  <StatusChip status={statusOf(entry.shop)} />
+                  <span className="admin-feedwhen">
+                    {formatWhen(entry.shop.updatedAt)}
+                  </span>
+                </button>
               </li>
             ))}
           </ul>

@@ -1,11 +1,15 @@
 import {
   addDoc,
   collection,
+  deleteDoc,
+  doc,
   getDocs,
   limit,
+  onSnapshot,
   query,
   serverTimestamp,
   Timestamp,
+  updateDoc,
   where,
 } from 'firebase/firestore'
 import { db } from '../firebase'
@@ -149,6 +153,9 @@ export type RedemptionReport = {
   /** Free-form: what they got, what they paid, where the gap is. */
   note: string
   status: 'open' | 'resolved'
+  response?: string
+  responseNote?: string
+  respondedAt?: import('firebase/firestore').Timestamp
   createdAt: import('firebase/firestore').Timestamp
 }
 
@@ -160,6 +167,44 @@ export type RedemptionReportInput = {
   shopName: string
   at: string
   note: string
+}
+
+/** Ops queue of unresolved redemption disputes. */
+export function watchRedemptionReports(
+  onChange: (reports: RedemptionReport[]) => void,
+  onError?: (message: string | null) => void,
+): () => void {
+  return onSnapshot(
+    query(collection(db, 'redemption_reports'), where('status', '==', 'open')),
+    (snap) => {
+      onError?.(null)
+      const reports = snap.docs.map((entry) => ({
+        id: entry.id,
+        ...(entry.data() as Omit<RedemptionReport, 'id'>),
+      }))
+      reports.sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0))
+      onChange(reports)
+    },
+    (err) => onError?.(err instanceof Error ? err.message : String(err)),
+  )
+}
+
+/** Ops reply to a redemption dispute. */
+export async function respondToRedemptionReport(
+  id: string,
+  response: string,
+  note: string,
+): Promise<void> {
+  await updateDoc(doc(db, 'redemption_reports', id), {
+    status: 'resolved',
+    response,
+    responseNote: note.trim(),
+    respondedAt: serverTimestamp(),
+  })
+}
+
+export async function deleteRedemptionReport(id: string): Promise<void> {
+  await deleteDoc(doc(db, 'redemption_reports', id))
 }
 
 export async function reportRedemption(

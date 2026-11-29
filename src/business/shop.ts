@@ -743,6 +743,80 @@ export type AdminShopEntry = {
   shop: ShopRecord
 }
 
+/** Merchant view of a customer report, tagged with its shop for the ops queue. */
+export type AdminReportEntry = {
+  shopUid: string
+  shopName: string
+  report: ShopReport
+}
+
+/** Live reports across all shops. One scoped subscription per shop — a
+    collection-group query is gated by the broadest rule and loses access. */
+export function watchAllShopReports(
+  shops: AdminShopEntry[],
+  onChange: (reports: AdminReportEntry[]) => void,
+  onError?: (message: string | null) => void,
+): () => void {
+  const unsubs = new Map<string, () => void>()
+  const latest = new Map<string, AdminReportEntry[]>()
+
+  for (const { uid, shop } of shops) {
+    unsubs.set(
+      uid,
+      onSnapshot(
+        collection(db, 'shops', uid, 'reports'),
+        (snap) => {
+          onError?.(null)
+          latest.set(
+            uid,
+            snap.docs.map((entry) => ({
+              shopUid: uid,
+              shopName: shop.name || 'Unnamed shop',
+              report: { id: entry.id, ...(entry.data() as Omit<ShopReport, 'id'>) },
+            })),
+          )
+          onChange(
+            [...latest.values()].flat().sort(
+              (a, b) =>
+                (b.report.createdAt?.toMillis() ?? 0) -
+                (a.report.createdAt?.toMillis() ?? 0),
+            ),
+          )
+        },
+        (err) => onError?.(err instanceof Error ? err.message : String(err)),
+      ),
+    )
+  }
+  return () => unsubs.forEach((stop) => stop())
+}
+
+/** Admin/merchant reply to a customer report — the same shape the shop
+    editor uses, but from the ops queue. */
+export async function respondToShopReport(
+  shopUid: string,
+  reportId: string,
+  response: string,
+  note: string,
+): Promise<void> {
+  await updateDoc(doc(db, 'shops', shopUid, 'reports', reportId), {
+    status: 'resolved',
+    response,
+    responseNote: note.trim(),
+    respondedAt: serverTimestamp(),
+  })
+}
+
+export async function deleteShopReport(shopUid: string, reportId: string): Promise<void> {
+  await deleteDoc(doc(db, 'shops', shopUid, 'reports', reportId))
+}
+
+/** Admin-only holiday switch — pauses a shop's public mirrors without
+    deleting anything. */
+export async function setHolidayMode(uid: string, paused: boolean): Promise<void> {
+  await setDoc(doc(db, 'shops', uid), { holidayMode: paused, updatedAt: serverTimestamp() }, { merge: true })
+  void syncShopFeed(uid)
+}
+
 /** Live feed of every shop doc, most recently active first. Admin only.
     Failed streams retry with backoff — a dead stream never revives alone.
     onError receives the failure message (null on success) so the UI can

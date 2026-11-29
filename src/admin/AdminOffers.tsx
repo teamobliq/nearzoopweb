@@ -28,6 +28,9 @@ export default function AdminOffers({ offers, shops, loading, onDecide, onDelete
   // Which offer's dialog is open, keyed "shopUid/offerId" — the dialog
   // re-reads the live entry, so a verdict updates it in place.
   const [openKey, setOpenKey] = useState('')
+  const [query, setQuery] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [sort, setSort] = useState<'newest' | 'oldest' | 'title'>('newest')
   const openEntry = openKey
     ? offers.find((entry) => `${entry.shopUid}/${entry.offer.id}` === openKey)
     : undefined
@@ -49,12 +52,64 @@ export default function AdminOffers({ offers, shops, loading, onDecide, onDelete
     shops.map((entry) => [entry.uid, entry.shop.name || 'Unnamed shop']),
   )
 
+  const q = query.trim().toLowerCase()
+  const rows = offers
+    .filter((entry) => {
+      if (statusFilter !== 'all' && (entry.offer.status ?? 'draft') !== statusFilter) return false
+      if (!q) return true
+      return [
+        entry.offer.title,
+        entry.offer.ref,
+        names.get(entry.shopUid),
+        entry.offer.discountLabel,
+      ].some((field) => (field ?? '').toLowerCase().includes(q))
+    })
+    .sort((a, b) => {
+      if (sort === 'title') return (a.offer.title ?? '').localeCompare(b.offer.title ?? '')
+      const left = a.offer.createdAt ?? ''
+      const right = b.offer.createdAt ?? ''
+      return sort === 'newest' ? right.localeCompare(left) : left.localeCompare(right)
+    })
+
   return (
     <>
+      <div className="admin-toolbar">
+        <input
+          className="admin-search"
+          type="search"
+          placeholder="Search offers, shops, references…"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          aria-label="Search offers"
+        />
+        <select
+          className="admin-select"
+          value={statusFilter}
+          onChange={(event) => setStatusFilter(event.target.value)}
+          aria-label="Filter by status"
+        >
+          {['all', 'review', 'changes', 'live', 'scheduled', 'paused', 'ended', 'draft'].map((status) => (
+            <option key={status} value={status}>{status === 'all' ? 'All statuses' : status}</option>
+          ))}
+        </select>
+        <select
+          className="admin-select"
+          value={sort}
+          onChange={(event) => setSort(event.target.value as typeof sort)}
+          aria-label="Sort offers"
+        >
+          <option value="newest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+          <option value="title">Title A–Z</option>
+        </select>
+      </div>
+
       <div className="admin-card admin-tablewrap">
-        {offers.length === 0 ? (
+        {rows.length === 0 ? (
           <p className="admin-empty">
-            No offers yet — submitted offers appear here for review.
+            {offers.length === 0
+              ? 'No offers yet — submitted offers appear here for review.'
+              : 'No offers match this search or filter.'}
           </p>
         ) : (
           <table className="admin-table admin-offertable">
@@ -75,7 +130,7 @@ export default function AdminOffers({ offers, shops, loading, onDecide, onDelete
               </tr>
             </thead>
             <tbody>
-              {offers.map((entry) => (
+              {rows.map((entry) => (
                 <OfferRow
                   key={`${entry.shopUid}/${entry.offer.id}`}
                   entry={entry}

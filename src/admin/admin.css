@@ -1032,6 +1032,98 @@
   color: var(--color-red);
 }
 
+/* ---- Ops tools --------------------------------------------------------- */
+
+.admin-topactions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.admin-toptool {
+  padding: 0.35rem 0.55rem;
+  background: none;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 0.5rem;
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.admin-toptool:hover {
+  border-color: var(--color-yellow);
+  color: var(--color-yellow);
+}
+
+.admin-select {
+  padding: 0.55rem 0.7rem;
+  background-color: var(--color-paper);
+  border: 2px solid var(--color-ink);
+  border-radius: 0.7rem;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--color-ink);
+}
+
+.admin-shopopen,
+.admin-feedopen {
+  display: block;
+  width: 100%;
+  padding: 0;
+  background: none;
+  border: none;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+.admin-shopopen:hover .admin-cellmain,
+.admin-feedopen:hover strong {
+  color: var(--color-orange);
+}
+
+.admin-feedopen {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.admin-actions-secondary {
+  margin-top: 0.7rem;
+}
+
+.admin-reports,
+.admin-users {
+  display: grid;
+  gap: 1.4rem;
+}
+
+.admin-reportline {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-stone);
+}
+
+.admin-replymodal .admin-modalbody {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.admin-replymodal .admin-modalfoot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
 /* Decided offers: the "Decided — …" line and the Remove action share the
    dialog footer as one row. */
 .admin-offeractions-row {

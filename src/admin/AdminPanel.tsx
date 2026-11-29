@@ -9,17 +9,32 @@ import { auth } from '../firebase'
 import {
   approvedStatus,
   deleteOffer,
+  deleteShopReport,
+  respondToShopReport,
+  setHolidayMode,
   setOfferStatus,
   setVerification,
+  watchAllShopReports,
   watchAllShops,
   watchShopOffers,
   type AdminOfferEntry,
+  type AdminReportEntry,
   type AdminShopEntry,
   type OfferRecord,
 } from '../business/shop'
+import {
+  deleteRedemptionReport,
+  respondToRedemptionReport,
+  watchRedemptionReports,
+  type RedemptionReport,
+} from '../business/redemptions'
+import { listAdminUsers, type AdminUserEntry } from '../business/adminUsers'
 import AdminOverview from './AdminOverview'
 import AdminOffers from './AdminOffers'
+import AdminReports from './AdminReports'
 import AdminShops from './AdminShops'
+import AdminUsers from './AdminUsers'
+import { downloadCsv } from './bitsShared'
 import '../screens/auth.css'
 import './admin.css'
 
@@ -81,12 +96,21 @@ function GoogleIcon() {
   )
 }
 
-type Tab = 'overview' | 'shops' | 'offers'
+type Tab = 'overview' | 'shops' | 'offers' | 'reports' | 'users'
 
 const TAB_LABEL: Record<Tab, string> = {
   overview: 'Overview',
   shops: 'Shops',
   offers: 'Offers',
+  reports: 'Reports',
+  users: 'Users',
+}
+
+const TABS = Object.keys(TAB_LABEL) as Tab[]
+
+function tabFromUrl(): Tab {
+  const raw = new URLSearchParams(window.location.search).get('tab')
+  return TABS.includes(raw as Tab) ? (raw as Tab) : 'overview'
 }
 
 /** The secret ops console at /nz-admin: Google sign-in gated by an env
@@ -100,7 +124,9 @@ export default function AdminPanel() {
   const [error, setError] = useState('')
 
   // Panel data — null until the first Firestore snapshot lands.
-  const [tab, setTab] = useState<Tab>('overview')
+  const [tab, setTab] = useState<Tab>(tabFromUrl)
+  const [selectedShopUid, setSelectedShopUid] = useState<string | null>(null)
+  const [refreshNonce, setRefreshNonce] = useState(0)
   const [shops, setShops] = useState<AdminShopEntry[] | null>(null)
   // Offers arrive per shop — scoped subcollection queries (collection-group
   // queries are gated by the broadest matching rule, the /{document=**}
@@ -114,6 +140,10 @@ export default function AdminPanel() {
   const [offerErrors, setOfferErrors] = useState<Map<string, string>>(
     () => new Map(),
   )
+  const [reports, setReports] = useState<AdminReportEntry[] | null>(null)
+  const [redemptions, setRedemptions] = useState<RedemptionReport[] | null>(null)
+  const [users, setUsers] = useState<AdminUserEntry[] | null>(null)
+  const [usersError, setUsersError] = useState('')
 
   useEffect(() => {
     return onAuthStateChanged(auth, (user) => {
@@ -168,6 +198,49 @@ export default function AdminPanel() {
     return entries
   }, [shops, offersByShop])
 
+  // Tabs live in the URL so refresh keeps the section and Back steps through.
+  useEffect(() => {
+    const onPop = () => setTab(tabFromUrl())
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
+
+  useEffect(() => {
+    if (!authorized) return
+    const shopList = shops ?? []
+    return watchAllShopReports(shopList, setReports)
+  }, [authorized, shopUids])
+
+  useEffect(() => {
+    if (!authorized) return
+    return watchRedemptionReports(setRedemptions)
+  }, [authorized])
+
+  useEffect(() => {
+    if (!authorized) return
+    let alive = true
+    setUsers(null)
+    setUsersError('')
+    void listAdminUsers()
+      .then((list) => {
+        if (alive) setUsers(list)
+      })
+      .catch((err: unknown) => {
+        if (alive) setUsersError(err instanceof Error ? err.message : String(err))
+      })
+    return () => {
+      alive = false
+    }
+  }, [authorized, refreshNonce])
+
+  function selectTab(next: Tab): void {
+    if (next === tab) return
+    const url = new URL(window.location.href)
+    url.searchParams.set('tab', next)
+    window.history.pushState({}, '', url)
+    setTab(next)
+  }
+
   async function signInGoogle(): Promise<void> {
     setError('')
     setSigning(true)
@@ -186,6 +259,41 @@ export default function AdminPanel() {
   async function leave(): Promise<void> {
     await signOut(auth).catch(() => undefined)
     setError('')
+  }
+
+  function exportShops(): void {
+    downloadCsv('nearzoop-shops.csv', [
+      ['uid', 'name', 'owner', 'phone', 'category', 'address', 'status', 'feePaid', 'feeExpiry', 'updated'],
+      ...(shops ?? []).map(({ uid, shop }) => [
+        uid, shop.name, shop.ownerName ?? '', shop.customerPhone ?? '', shop.category ?? '',
+        shop.address ?? '', shop.verification ?? 'pending', shop.paymentDone ? 'yes' : 'no',
+        shop.feeExpiresAt ?? '', shop.updatedAt?.toDate?.()?.toISOString() ?? '',
+      ]),
+    ])
+  }
+
+  function exportOffers(): void {
+    downloadCsv('nearzoop-offers.csv', [
+      ['shopUid', 'offerId', 'title', 'status', 'discount', 'starts', 'ends', 'views', 'saves', 'redemptions'],
+      ...(offers ?? []).map(({ shopUid, offer }) => [
+        shopUid, offer.id, offer.title ?? '', offer.status ?? 'draft', offer.discountLabel ?? '',
+        offer.startsAt ?? '', offer.endsAt ?? '', offer.views ?? 0, offer.saves ?? 0, offer.redemptions ?? 0,
+      ]),
+    ])
+  }
+
+  function exportReports(): void {
+    downloadCsv('nearzoop-reports.csv', [
+      ['type', 'shopUid', 'shop', 'id', 'title', 'reason', 'status', 'created'],
+      ...(reports ?? []).map(({ shopUid, shopName, report }) => [
+        'offer', shopUid, shopName, report.id, report.offerTitle ?? report.offerId,
+        report.reason, report.status, report.createdAt?.toDate?.()?.toISOString() ?? '',
+      ]),
+      ...(redemptions ?? []).map((entry) => [
+        'redemption', entry.shopUid, entry.shopName, entry.id, entry.offerTitle,
+        entry.note, entry.status, entry.createdAt?.toDate?.()?.toISOString() ?? '',
+      ]),
+    ])
   }
 
   if (booting) {
@@ -299,39 +407,43 @@ export default function AdminPanel() {
             NearZoop <em>Admin</em>
           </h1>
           <span className="admin-topmeta">{myEmail}</span>
-          <button
-            type="button"
-            className="admin-topout"
-            onClick={() => void leave()}
-          >
-            Sign out
-          </button>
+          <div className="admin-topactions">
+            <button type="button" className="admin-toptool" onClick={() => setRefreshNonce((n) => n + 1)}>Refresh</button>
+            <button type="button" className="admin-toptool" onClick={exportShops}>Shops CSV</button>
+            <button type="button" className="admin-toptool" onClick={exportOffers}>Offers CSV</button>
+            <button type="button" className="admin-toptool" onClick={exportReports}>Reports CSV</button>
+            <button
+              type="button"
+              className="admin-topout"
+              onClick={() => void leave()}
+            >
+              Sign out
+            </button>
+          </div>
         </header>
 
         <nav className="admin-tabs" aria-label="Admin sections">
-          {(Object.keys(TAB_LABEL) as Tab[]).map((key) => (
+          {TABS.map((key) => (
             <button
               key={key}
               type="button"
+              role="tab"
+              aria-selected={tab === key}
               className={`admin-tab${tab === key ? ' is-active' : ''}`}
-              onClick={() => setTab(key)}
+              onClick={() => selectTab(key)}
             >
               {TAB_LABEL[key]}
             </button>
           ))}
         </nav>
 
-        {(shopsError || offerErrors.size > 0) && (
+        {(shopsError || offerErrors.size > 0 || usersError) && (
           <div className="admin-feederror" role="alert">
-            {shopsError && (
-              <p>shops feed — {shopsError} — retrying automatically.</p>
-            )}
+            {shopsError && <p>shops feed — {shopsError}</p>}
             {[...offerErrors.entries()].map(([uid, message]) => (
-              <p key={uid}>
-                offers feed ({uid.slice(0, 6)}…) — {message} — retrying
-                automatically.
-              </p>
+              <p key={uid}>offers feed ({uid.slice(0, 6)}…) — {message}</p>
             ))}
+            {usersError && <p>accounts — {usersError}</p>}
           </div>
         )}
 
@@ -340,13 +452,20 @@ export default function AdminPanel() {
             shops={shops ?? []}
             offers={offers ?? []}
             loading={shops === null}
+            onOpenShop={(uid) => {
+              setSelectedShopUid(uid)
+              selectTab('shops')
+            }}
           />
         )}
         {tab === 'shops' && (
           <AdminShops
             shops={shops ?? []}
+            users={users ?? []}
             loading={shops === null}
+            selectedShopUid={selectedShopUid}
             onSetVerification={setVerification}
+            onSetHoliday={setHolidayMode}
           />
         )}
         {tab === 'offers' && (
@@ -394,6 +513,25 @@ export default function AdminPanel() {
                 notify: true,
               })
             }}
+          />
+        )}
+        {tab === 'reports' && (
+          <AdminReports
+            reports={reports ?? []}
+            redemptions={redemptions ?? []}
+            onRespondShop={respondToShopReport}
+            onDeleteShop={deleteShopReport}
+            onRespondRedemption={respondToRedemptionReport}
+            onDeleteRedemption={deleteRedemptionReport}
+            onExport={exportReports}
+          />
+        )}
+        {tab === 'users' && (
+          <AdminUsers
+            users={users ?? []}
+            shops={(shops ?? []).map(({ uid, shop }) => ({ uid, name: shop.name }))}
+            loading={users === null}
+            onRefresh={() => setRefreshNonce((n) => n + 1)}
           />
         )}
       </div>
