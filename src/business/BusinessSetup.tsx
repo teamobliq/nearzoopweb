@@ -434,7 +434,7 @@ export default function BusinessSetup({
     setHours((current) => ({ ...current, [day]: value }))
   }
 
-  /** Opens Razorpay's checkout for the annual ₹1,000 fee. An order is
+  /** Opens Razorpay's checkout for the annual ₹1 fee. An order is
       created server-side first (the amount can only move there); the
       handler verifies the result with the server before anything is
       settled — a closed sheet just returns here, and nothing is charged
@@ -476,7 +476,7 @@ export default function BusinessSetup({
       currency: order.currency,
       order_id: order.orderId,
       name: 'NearZoop',
-      description: 'Annual shop verification fee — ₹1,000 / year',
+      description: 'Annual shop verification fee — ₹1 / year',
       ...(ownerName || phone
         ? {
             prefill: {
@@ -1093,7 +1093,7 @@ export default function BusinessSetup({
         {substep === 4 ? (
           <>
             <p className="biz-intro">
-              An annual listing fee of ₹1,000 activates{shopName ? ` “${shopName}”` : ' your shop'}
+              An annual listing fee of ₹1 activates{shopName ? ` “${shopName}”` : ' your shop'}
               {' '}for customers and keeps it listed for one year. GSTIN details
               are verified instantly against the GST portal; every application is
               personally reviewed and approved within 24 hours. The fee is
@@ -1121,7 +1121,7 @@ export default function BusinessSetup({
                   <ClockSmallIcon />
                 </span>
                 <span className="biz-checklabel">Verification fee</span>
-                <span className="biz-checkstate">₹1,000 / year · due now</span>
+                <span className="biz-checkstate">₹1 / year · due now</span>
               </li>
             </ul>
 
@@ -1145,7 +1145,7 @@ export default function BusinessSetup({
             )}
 
             <p className="biz-payfine">
-              ₹1,000 per year · Non-refundable · Auto-refunded within 2 days
+              ₹1 per year · Non-refundable · Auto-refunded within 2 days
               if verification is rejected · Secured by Razorpay
             </p>
 
@@ -1189,7 +1189,7 @@ export default function BusinessSetup({
                       ? (
                         <>
                           <ArrowIcon />
-                          Pay ₹1,000 — one time
+                          Pay ₹1 — one time
                         </>
                       )
                       : (

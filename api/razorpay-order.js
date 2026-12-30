@@ -1,7 +1,7 @@
 /**
  * POST /api/razorpay-order
  *
- * Creates the ₹1,000/year shop-verification order server-side. The browser
+ * Creates the ₹1/year (temporary) shop-verification order server-side. The browser
  * proves who it is with a Firebase ID token — the shop is ALWAYS the
  * token's uid, never anything the client sends.
  *
@@ -12,7 +12,7 @@
 
 import { razorpayKeyId, razorpayRest, sendJson, verifyAuthToken } from './_lib/settle.js'
 
-const AMOUNT = 100000 // ₹1,000 in paise
+const AMOUNT = 100 // ₹1 in paise (temporary test amount — restore to 100000 for ₹1,000)
 const CURRENCY = 'INR'
 
 export default async function handler(req, res) {

@@ -143,7 +143,7 @@ export default function BusinessSignIn({ onOpenDoc }: Props) {
         return
       }
       // A lapsed paid year re-opens the wizard at its payment step — the
-      // renewal is the same ₹1,000 checkout, nothing else to redo.
+      // renewal is the same ₹1 checkout, nothing else to redo.
       if (feeExpired(shop)) {
         setSetupStart(4)
         setStep('setup')

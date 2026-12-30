@@ -69,7 +69,7 @@ export type ShopPatch = Partial<ShopDraft> & {
   setupStep?: 0 | 1 | 2
   setupDone?: boolean
   verification?: Verification
-  /** Annual ₹1,000 Razorpay fee — settled flag + reference + the paid
+  /** Annual ₹1 Razorpay fee — settled flag + reference + the paid
       year's end. */
   paymentDone?: boolean
   paymentId?: string

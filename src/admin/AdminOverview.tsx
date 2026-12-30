@@ -30,7 +30,7 @@ export default function AdminOverview({ shops, offers, loading, onOpenShop }: Pr
     { cap: 'Verified', num: String(verified), tone: ' admin-stat-green' },
     { cap: 'Pending', num: String(pending), tone: ' admin-stat-amber' },
     { cap: 'Failed', num: String(failed), tone: ' admin-stat-red' },
-    { cap: 'Verification fees', num: inr(paid * 1000), tone: ' admin-stat-orange' },
+    { cap: 'Verification fees', num: inr(paid * 1), tone: ' admin-stat-orange' },
     { cap: 'Offers', num: String(offers.length), tone: '' },
     { cap: 'Live offers', num: String(offers.filter((entry) => entry.offer.status === 'live').length), tone: ' admin-stat-green' },
     { cap: 'Fee lapsed', num: String(shops.filter((entry) => feeExpired(entry.shop)).length), tone: ' admin-stat-red' },

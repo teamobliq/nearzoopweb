@@ -23,7 +23,7 @@ import {
   verifyAuthToken,
 } from './_lib/settle.js'
 
-const AMOUNT = 100000 // ₹1,000 in paise
+const AMOUNT = 100 // ₹1 in paise (temporary test amount — restore to 100000 for ₹1,000)
 const CURRENCY = 'INR'
 
 export default async function handler(req, res) {
