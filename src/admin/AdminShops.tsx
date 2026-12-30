@@ -148,7 +148,7 @@ export default function AdminShops({ shops, users, loading, selectedShopUid, onS
                     {entry.shop.paymentDone ? (
                       <>
                         <span className="admin-feepaid" title={entry.shop.paymentId}>
-                          ₹1,000
+                          ₹1
                         </span>
                         {feeExpired(entry.shop) && (
                           <span className="admin-chip admin-chip-failed">Lapsed</span>
@@ -329,7 +329,7 @@ function ShopDrawer({
             <dt>Payment</dt>
             <dd>
               {shop.paymentDone
-                ? `₹1,000 · ${shop.paymentId ?? 'no reference'}`
+                ? `₹1 · ${shop.paymentId ?? 'no reference'}`
                 : 'Unpaid'}
             </dd>
           </div>

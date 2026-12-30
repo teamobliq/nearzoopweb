@@ -465,7 +465,7 @@ export default function BusinessDashboard({
               className="btn-primary biz-btn biz-expired-renew"
               onClick={onRenew}
             >
-              Renew · ₹1,000
+              Renew · ₹1
             </button>
           </section>
         </div>
@@ -489,7 +489,7 @@ export default function BusinessDashboard({
           <div className="biz-renewbar" role="status">
             <span className="biz-renewbar-text">
               {daysLeft > 0
-                ? `Your yearly listing renews in ${daysLeft} day${daysLeft === 1 ? '' : 's'} — ₹1,000 keeps you visible for another year.`
+                ? `Your yearly listing renews in ${daysLeft} day${daysLeft === 1 ? '' : 's'} — ₹1 keeps you visible for another year.`
                 : 'Your yearly listing has lapsed — customers can’t see your offers until you renew.'}
             </span>
             <button
@@ -497,7 +497,7 @@ export default function BusinessDashboard({
               className="btn-danger biz-btn biz-renewbar-btn"
               onClick={onRenew}
             >
-              Renew · ₹1,000
+              Renew · ₹1
             </button>
           </div>
         )}

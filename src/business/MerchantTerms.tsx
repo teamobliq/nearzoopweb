@@ -24,7 +24,7 @@ const SECTIONS: DocSection[] = [
   {
     heading: '3. Listing fee',
     paragraphs: [
-      'An annual listing fee of ₹1,000 activates your shop and keeps it listed for one year. Payment is handled by Razorpay; NearZoop does not store your card details.',
+      'An annual listing fee of ₹1 activates your shop and keeps it listed for one year. Payment is handled by Razorpay; NearZoop does not store your card details.',
       'When the year ends, you renew from your dashboard. A paid fee is not a promise of sales — it pays for the listing, not for customer traffic or redemptions.',
     ],
   },
@@ -65,7 +65,7 @@ export default function MerchantTerms({ onBack }: Props) {
       title="Merchant Terms"
       intro="Plain-language rules for listing your shop and posting offers on NearZoop. This is a summary of how the service works, not legal advice."
       quick={[
-        '₹1,000 a year keeps your shop listed — it does not guarantee sales.',
+        '₹1 a year keeps your shop listed — it does not guarantee sales.',
         'Your shop details and verification document must be accurate.',
         'You honour every live offer exactly as written.',
         'Reviews, reports and reminders reach your verified email and dashboard.',

@@ -130,7 +130,7 @@ async function paymentApi<T>(path: string, body: unknown): Promise<T> {
   return (await res.json()) as T
 }
 
-/** Creates the ₹1,000 order server-side (the shop is the token's uid). */
+/** Creates the ₹1 order server-side (the shop is the token's uid). */
 export function createOrder(): Promise<RazorpayOrder> {
   return paymentApi<RazorpayOrder>('/api/razorpay-order', {})
 }
