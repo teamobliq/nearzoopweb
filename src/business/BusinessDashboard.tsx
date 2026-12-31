@@ -25,6 +25,8 @@ import {
 type Props = {
   uid: string
   onSignOut: () => void
+  /** Admin rejected the shop while the merchant was on the dashboard. */
+  onVerificationFailed?: () => void
   /** Opens the wizard's payment step to renew the yearly listing. */
   onRenew: () => void
 }
@@ -286,8 +288,10 @@ function NavIcon({ kind }: { kind: NavKind }) {
 export default function BusinessDashboard({
   uid,
   onSignOut,
+  onVerificationFailed,
   onRenew,
 }: Props) {
+  const verificationRef = useRef<string | undefined>(undefined)
   const [shop, setShop] = useState<ShopRecord | null>(null)
   const [shopReady, setShopReady] = useState(false)
   const [offers, setOffers] = useState<OfferRecord[] | null>(null)
@@ -308,6 +312,7 @@ export default function BusinessDashboard({
   // Shareable shop link — the Promote action's dialog.
   const [promoteOpen, setPromoteOpen] = useState(false)
   const [promoteCopied, setPromoteCopied] = useState(false)
+  const [offerFilter, setOfferFilter] = useState<'all' | 'live' | 'upcoming' | 'ended'>('all')
   const promoteRef = useRef<HTMLDivElement>(null)
   // Unread inbox count — feeds the bell's badge in the nav.
   const [unread, setUnread] = useState<number | null>(null)
@@ -327,6 +332,15 @@ export default function BusinessDashboard({
       }),
     [uid],
   )
+
+  useEffect(() => {
+    if (!shop) return
+    const previous = verificationRef.current
+    verificationRef.current = shop.verification
+    if (previous === 'verified' && shop.verification === 'failed') {
+      onVerificationFailed?.()
+    }
+  }, [shop, onVerificationFailed])
 
   useEffect(() => watchOffers(uid, setOffers), [uid])
 
@@ -394,7 +408,16 @@ export default function BusinessDashboard({
   // Offers staff can count by hand in the scan flow — everything live except
   // coupon-kind offers, whose validation waits on the claims system.
   const scanOffers = liveOffers.filter((o) => (o.redeemKind ?? 'screen') !== 'coupon')
-  const liveCount = liveOffers.length
+  const isCurrentlyLive = (offer: OfferRecord): boolean => {
+    if ((offer.status ?? 'live') !== 'live') return false
+    const now = Date.now()
+    const end = offer.endsAt ? Date.parse(offer.endsAt) : NaN
+    const start = offer.startsAt ? Date.parse(offer.startsAt) : NaN
+    if (Number.isFinite(end) && end < now) return false
+    if (Number.isFinite(start) && start > now) return false
+    return true
+  }
+  const liveCount = offers.filter(isCurrentlyLive).length
   const total = (pick: (offer: OfferRecord) => number | undefined) =>
     offers.reduce((sum, offer) => sum + (pick(offer) ?? 0), 0)
   const hasOffers = offers.length > 0
@@ -402,8 +425,10 @@ export default function BusinessDashboard({
   const promoteUrl = `${window.location.origin}${import.meta.env.BASE_URL}shop?id=${encodeURIComponent(uid)}`
 
   async function copyPromoteLink(): Promise<void> {
+    let copied = false
     try {
       await navigator.clipboard.writeText(promoteUrl)
+      copied = true
     } catch {
       try {
         const scratch = document.createElement('textarea')
@@ -412,12 +437,13 @@ export default function BusinessDashboard({
         scratch.style.left = '-9999px'
         document.body.appendChild(scratch)
         scratch.select()
-        document.execCommand('copy')
+        copied = document.execCommand('copy')
         scratch.remove()
       } catch {
-        // The link is still selectable in the dialog — nothing else to do.
+        // The link stays selectable in the dialog for a manual copy.
       }
     }
+    if (!copied) return
     setPromoteCopied(true)
     window.setTimeout(() => setPromoteCopied(false), 2000)
   }
@@ -446,7 +472,11 @@ export default function BusinessDashboard({
   }
 
   const daysLeft = shop ? feeDaysLeft(shop) : null
-  const renewSoon = shop?.paymentDone === true && daysLeft !== null && daysLeft <= 30
+  const renewSoon =
+    shop?.paymentDone === true &&
+    Boolean(shop.feeExpiresAt) &&
+    daysLeft !== null &&
+    daysLeft <= 30
   const expired = shop ? feeExpired(shop) : false
 
   if (expired) {
@@ -485,6 +515,13 @@ export default function BusinessDashboard({
       className={`biz-dash${view === 'create' || view === 'detail' ? ' is-create' : ''}`}
     >
       <div className="biz-dash-shell" ref={shellRef}>
+        {shop?.setupDone && shop.verification !== 'verified' && hasOffers && (
+          <div className="biz-renewbar" role="status">
+            <span className="biz-renewbar-text">
+              Verification in progress — your live offers are visible, but new ones wait for approval.
+            </span>
+          </div>
+        )}
         {renewSoon && daysLeft !== null && (
           <div className="biz-renewbar" role="status">
             <span className="biz-renewbar-text">
@@ -504,6 +541,8 @@ export default function BusinessDashboard({
         {view === 'offers' && (
           <BusinessOffers
             offers={offers}
+            filter={offerFilter}
+            onFilterChange={setOfferFilter}
             onCreate={openCreate}
             onOpen={openDetail}
           />
@@ -614,7 +653,7 @@ export default function BusinessDashboard({
         ) : (
           <div className="biz-dashgrid">
             <section className="biz-hero">
-              <span className="biz-hero-label">Last 7 days</span>
+              <span className="biz-hero-label">All time</span>
               <span className="biz-hero-pill">
                 {liveCount} live {liveCount === 1 ? 'offer' : 'offers'}
               </span>

@@ -44,7 +44,6 @@ function checkOffer(data, nowMs = Date.now()) {
   const issues = []
 
   if (!MIRROR_STATUSES.includes(data.status)) issues.push('unsupported status')
-  if (data.shopPaused) issues.push('shop paused')
   if (data.feeExpiresAt && data.feeExpiresAt <= new Date(nowMs).toISOString()) {
     issues.push('subscription lapsed')
   }
@@ -125,8 +124,13 @@ exports.emailBusinessNotification = onDocumentCreated(
       .doc(shopUid)
       .collection('notificationEmails')
       .doc(notificationId)
-    // Already handled on a previous delivery — do not email twice.
-    if ((await markerRef.get()).exists) return
+    // Claim the notification atomically before sending — Firestore can
+    // redeliver the same event, and a check-then-write is a race.
+    try {
+      await markerRef.create({ status: 'sending', createdAt: FieldValue.serverTimestamp() })
+    } catch {
+      return // another delivery already owns it
+    }
 
     const [userSnap, shopSnap] = await Promise.all([
       firestore.collection('users').doc(shopUid).get(),
@@ -146,19 +150,27 @@ exports.emailBusinessNotification = onDocumentCreated(
       url: 'https://nearzoop.teamobliq.in/business/notifications',
     })
 
-    const result = await new Resend(resendKey.value()).emails.send({
-      from:
-        resendUpdatesFrom.value() ||
-        resendFrom.value() ||
-        'NearZoop Updates <onboarding@resend.dev>',
-      to: [email],
-      subject: mail.subject,
-      text: mail.text,
-      html: mail.html,
-    })
-    if (result.error) throw new Error(result.error.message || 'Resend rejected the email')
+    let result
+    try {
+      result = await new Resend(resendKey.value()).emails.send({
+        from:
+          resendUpdatesFrom.value() ||
+          resendFrom.value() ||
+          'NearZoop Updates <onboarding@resend.dev>',
+        to: [email],
+        subject: mail.subject,
+        text: mail.text,
+        html: mail.html,
+      })
+      if (result.error) throw new Error(result.error.message || 'Resend rejected the email')
+    } catch (err) {
+      // Allow a retry on the next delivery instead of permanently skipping.
+      await markerRef.delete().catch(() => undefined)
+      throw err
+    }
 
-    await markerRef.set({
+    await markerRef.update({
+      status: 'sent',
       sentAt: FieldValue.serverTimestamp(),
       to: email,
       kind: notification.kind || 'unknown',

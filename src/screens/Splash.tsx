@@ -61,7 +61,10 @@ function Splash({ onProceed }: Props) {
   const [phase, setPhase] = useState<Phase>('hold')
   const [locality, setLocality] = useState<string | null>(null)
   const [showFound, setShowFound] = useState(false)
+  const [fallback, setFallback] = useState(false)
   const asking = useRef(false)
+  const proceeded = useRef(false)
+  const geoId = useRef<number | null>(null)
   // Firebase restores the session asynchronously — buffer the first auth
   // resolution so the handoff routes on the real session instead of peeking
   // at `auth.currentUser` before it exists.
@@ -73,16 +76,23 @@ function Splash({ onProceed }: Props) {
       resolve = r
     })
     const unsubscribe = onAuthStateChanged(auth, (user) => resolve(user))
-    return unsubscribe
+    return () => {
+      unsubscribe()
+      if (geoId.current !== null) navigator.geolocation.clearWatch(geoId.current)
+    }
   }, [])
 
   /** No location permission (or none available): not a dead end. The app
       runs on a fallback fix (Gariahat, Kolkata — the design neighbourhood)
       and moves straight on to the next screen. */
   function finishWithoutLocation() {
+    if (proceeded.current) return
+    proceeded.current = true
     const coords: Coords = { lat: FALLBACK_FIX.lat, lng: FALLBACK_FIX.lng }
     cacheCoords(coords)
     asking.current = false
+    setFallback(true)
+    setLocality('Gariahat, Kolkata')
     setPhase('found')
     window.setTimeout(() => setShowFound(true), 900)
     window.setTimeout(() => {
@@ -115,6 +125,9 @@ function Splash({ onProceed }: Props) {
 
       navigator.geolocation.getCurrentPosition(
         (position) => {
+          if (proceeded.current) return
+          proceeded.current = true
+          if (geoId.current !== null) navigator.geolocation.clearWatch(geoId.current)
           const coords: Coords = {
             lat: position.coords.latitude,
             lng: position.coords.longitude,
@@ -174,9 +187,11 @@ function Splash({ onProceed }: Props) {
         </span>
         <span>
           {phase === 'found' && showFound
-            ? locality
-              ? `Location found: ${locality}`
-              : 'Location found'
+            ? fallback
+              ? `Location unavailable — showing ${locality ?? 'a default area'}`
+              : locality
+                ? `Location found: ${locality}`
+                : 'Location found'
             : STATUS_TEXT}
         </span>
       </footer>

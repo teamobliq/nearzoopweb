@@ -117,9 +117,25 @@ export async function verifyAuthPayload(req) {
   if (!tokenPayload.exp || tokenPayload.exp < now) {
     throw httpError(401, 'Token expired')
   }
+  if (typeof tokenPayload.sub !== 'string' || !tokenPayload.sub) {
+    throw httpError(401, 'Invalid subject')
+  }
+  if (tokenPayload.iat && tokenPayload.iat > now + 60) {
+    throw httpError(401, 'Token issued in the future')
+  }
+  if (tokenPayload.nbf && tokenPayload.nbf > now) {
+    throw httpError(401, 'Token not yet valid')
+  }
 
-  const keys = await fetchGooglePublicKeys()
-  const certPEM = keys[tokenHeader.kid]
+  let keys = await fetchGooglePublicKeys()
+  let certPEM = keys[tokenHeader.kid]
+  if (!certPEM) {
+    // Google may have rotated keys inside our cache window — force a
+    // refresh before rejecting a legitimate token.
+    pubkeysCache = { keys: null, fetchedAt: 0 }
+    keys = await fetchGooglePublicKeys()
+    certPEM = keys[tokenHeader.kid]
+  }
   if (!certPEM) {
     throw httpError(401, 'Unknown key ID')
   }

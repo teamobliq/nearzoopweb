@@ -22,7 +22,7 @@ const COPY: Record<
   checking: {
     title: 'Checking your shop.',
     body:
-      'Usually under 24 hours. We’ll SMS you as soon as our team approves your shop — nothing goes live before that.',
+      'Usually under 24 hours. We’ll notify you in your dashboard as soon as our team approves your shop — nothing goes live before that.',
     state: 'In progress',
   },
   failed: {

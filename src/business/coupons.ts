@@ -187,8 +187,19 @@ export type CouponState = 'valid' | 'used' | 'expired' | 'revoked'
 export function couponState(record: CouponRecord, now = Date.now()): CouponState {
   if (record.usedAt) return 'used'
   if (record.revokedAt) return 'revoked'
-  if (record.endsAt && Date.parse(record.endsAt) < now) return 'expired'
+  if (couponValidUntil(record) < now) return 'expired'
   return 'valid'
+}
+
+/** The coupon's usable window: 24 h from the server-stamped claim,
+    capped at the offer's end when sooner. `Infinity` when neither
+    bound parses — the coupon then lives until used/revoked. */
+export function couponValidUntil(record: CouponRecord): number {
+  const claimed = Date.parse(record.claimedAt)
+  const claimBound = Number.isNaN(claimed) ? Infinity : claimed + 24 * 3600_000
+  const offerEnd = record.endsAt ? Date.parse(record.endsAt) : NaN
+  const endBound = Number.isNaN(offerEnd) ? Infinity : offerEnd
+  return Math.min(claimBound, endBound)
 }
 
 /** Marks a coupon spent — the merchant's scan, and the undo that follows. */

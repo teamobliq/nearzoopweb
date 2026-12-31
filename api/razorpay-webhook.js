@@ -30,6 +30,9 @@ import {
 
 export const config = { api: { bodyParser: false } }
 
+const AMOUNT = 100 // ₹1 in paise (temporary test amount — restore to 100000 for ₹1,000)
+const CURRENCY = 'INR'
+
 /** Collects the raw request stream into a Buffer (bodyParser is off). */
 async function readRawBody(req) {
   const chunks = []
@@ -83,6 +86,14 @@ export default async function handler(req, res) {
   if (!entity?.id) {
     return sendJson(res, 400, { error: 'Malformed payment entity in payload.' })
   }
+  // Only a captured payment for exactly the listed fee settles a year.
+  if (
+    entity.status !== 'captured' ||
+    entity.amount !== AMOUNT ||
+    entity.currency !== CURRENCY
+  ) {
+    return sendJson(res, 200, { ignored: true })
+  }
 
   let shopUid = entity.notes?.shopUid ?? null
   if (!shopUid && entity.order_id) {
@@ -105,8 +116,8 @@ export default async function handler(req, res) {
       shopUid,
       paymentId: entity.id,
       orderId: entity.order_id ?? null,
-      amount: entity.amount ?? 100,
-      currency: entity.currency ?? 'INR',
+      amount: AMOUNT,
+      currency: CURRENCY,
       via: 'webhook',
     })
     return sendJson(res, 200, { ok: true })

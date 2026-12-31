@@ -13,13 +13,15 @@ import type { LocationFix } from './geocode'
 export type { LocationFix } from './geocode'
 
 type Props = {
+  /** Saved pin to resume at. */
+  center?: { lat: number; lng: number } | null
   /** Fires once on load and after every drag/zoom settles. */
   onPick: (fix: LocationFix) => void
 }
 
 const GMAPS_KEY = import.meta.env.VITE_GMAPS_KEY as string | undefined
 
-export default function LocationPicker({ onPick }: Props) {
+export default function LocationPicker({ center, onPick }: Props) {
   const [moved, setMoved] = useState(false)
   const [engine, setEngine] = useState<'google' | 'maplibre'>(() =>
     GMAPS_KEY ? 'google' : 'maplibre',
@@ -34,13 +36,14 @@ export default function LocationPicker({ onPick }: Props) {
       {engine === 'google' && GMAPS_KEY ? (
         <GooglePicker
           apiKey={GMAPS_KEY}
+          center={center}
           onPick={onPick}
           onMoved={handleMoved}
           onPinSet={handlePinSet}
           onFail={handleGoogleFail}
         />
       ) : (
-        <MaplibrePicker onPick={onPick} onMoved={handleMoved} onPinSet={handlePinSet} />
+        <MaplibrePicker center={center} onPick={onPick} onMoved={handleMoved} onPinSet={handlePinSet} />
       )}
 
       <span className="biz-pin" aria-hidden="true">

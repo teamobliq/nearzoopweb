@@ -24,7 +24,16 @@ service firebase.storage {
 
     function validImage() {
       return request.resource.size < 5 * 1024 * 1024
-        && request.resource.contentType.matches('image/.*');
+        && request.resource.contentType.matches('image/(jpeg|png|webp|gif)');
+    }
+
+    // Customer profile pictures (app): owner-only, like documents.
+    match /users/{uid} {
+      match /profile/{file} {
+        allow read: if canManage(uid);
+        allow create, update: if canManage(uid) && validImage();
+        allow delete: if canManage(uid);
+      }
     }
 
     match /shops/{uid} {

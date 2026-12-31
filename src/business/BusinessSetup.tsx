@@ -19,19 +19,22 @@ import {
   type RazorpayOrder,
 } from './razorpay'
 import { hoursLabel, validateHours } from './setupShared'
-import type { DayHours, OpeningHours, ShopPatch } from './shop'
+import type { DayHours, OpeningHours, ShopPatch, ShopRecord } from './shop'
 
 type Props = {
+  /** Saved shop draft, used when a returning merchant resumes the wizard. */
+  initial?: ShopRecord | null
   /** Merchant uid — owns the Storage paths for their photos. */
   uid: string
   /** Registered business number (10 digits) — pre-fills "Phone for customers". */
   phone: string
-  /** Substep to open on (retrying document upload re-enters at step 3;
+  /** Substep to open on (retrying document upload re-enters at step 4;
       an unpaid saved shop re-enters at the payment step). */
-  startStep?: 0 | 1 | 2 | 3 | 4
+  startStep?: 0 | 1 | 2 | 3 | 4 | 5
   /** Fires on every Continue/Submit with that step's fields; the wizard only
-      advances once the returned promise resolves. */
-  onSave: (patch: ShopPatch, completedStep: 0 | 1 | 2) => Promise<void>
+      advances once the returned promise resolves. `completedStep` is the
+      wizard substep just finished. */
+  onSave: (patch: ShopPatch, completedStep: 0 | 1 | 2 | 3 | 4) => Promise<void>
   /** Set when saving failed — shown above the CTA. */
   submitError?: string
   /** Shop being activated — woven into the payment step's copy. */
@@ -84,11 +87,12 @@ const DOC_PHOTO_LABEL: Record<Exclude<DocType, 'gstin'>, string> = {
 const GSTIN_RE = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/
 
 const STEP_INFO = [
-  { title: 'Set up your shop', caption: 'Step 1 of 5 · Shop details' },
-  { title: 'Verify your email', caption: 'Step 2 of 5 · Email verification' },
-  { title: 'Where’s your shop?', caption: 'Step 3 of 5 · Location & hours' },
-  { title: 'Verify your shop', caption: 'Step 4 of 5 · Verification' },
-  { title: 'Pay to go live', caption: 'Step 5 of 5 · Payment' },
+  { title: 'Set up your shop', caption: 'Step 1 of 6 · Shop details' },
+  { title: 'Verify your email', caption: 'Step 2 of 6 · Email verification' },
+  { title: 'Where’s your shop?', caption: 'Step 3 of 6 · Location & hours' },
+  { title: 'Your WhatsApp number', caption: 'Step 4 of 6 · WhatsApp updates' },
+  { title: 'Verify your shop', caption: 'Step 5 of 6 · Verification' },
+  { title: 'Pay to go live', caption: 'Step 6 of 6 · Payment' },
 ]
 
 function ChevronSvg({ className }: { className: string }) {
@@ -306,6 +310,7 @@ function HoursGroup({
 }
 
 export default function BusinessSetup({
+  initial,
   uid,
   phone,
   startStep = 0,
@@ -316,36 +321,46 @@ export default function BusinessSetup({
   onPaid,
   onSignOut,
 }: Props) {
-  const [substep, setSubstep] = useState<0 | 1 | 2 | 3 | 4>(startStep)
-  const [name, setName] = useState('')
-  const [category, setCategory] = useState<string | null>(null)
-  const [owner, setOwner] = useState('')
+  const [substep, setSubstep] = useState<0 | 1 | 2 | 3 | 4 | 5>(startStep)
+  const [name, setName] = useState(initial?.name ?? '')
+  const [category, setCategory] = useState<string | null>(initial?.category ?? null)
+  const [owner, setOwner] = useState(initial?.ownerName ?? '')
   const [email, setEmail] = useState('')
   const [emailError, setEmailError] = useState('')
   const [otpEmail, setOtpEmail] = useState('')
   const otpStartedRef = useRef(false)
   const [customerPhone, setCustomerPhone] = useState(
-    phone ? `+91 ${phone}` : '',
+    initial?.customerPhone ? `+91 ${initial.customerPhone}` : phone ? `+91 ${phone}` : '',
   )
-  const [address, setAddress] = useState('')
-  const [latlng, setLatLng] = useState<{ lat: number; lng: number } | null>(null)
+  const [address, setAddress] = useState(initial?.address ?? '')
+  const [manualCoords, setManualCoords] = useState('')
+  const [latlng, setLatLng] = useState<{ lat: number; lng: number } | null>(
+    typeof initial?.lat === 'number' && typeof initial?.lng === 'number'
+      ? { lat: initial.lat, lng: initial.lng }
+      : null,
+  )
   const addressTouched = useRef(false) // merchant typed a custom address
   const addressAuto = useRef(false) // current text came from the map
-  const [hours, setHours] = useState<OpeningHours>({ monSat: null, sunday: null })
+  const [hours, setHours] = useState<OpeningHours>(
+    initial?.openingHours ?? { monSat: null, sunday: null },
+  )
   const [openHoursRow, setOpenHoursRow] = useState<'monSat' | 'sunday' | null>(null)
   const [hoursError, setHoursError] = useState('')
   const [stepError, setStepError] = useState('')
   const [docError, setDocError] = useState('')
   const [showPhone, setShowPhone] = useState(true)
-  const [shopPhoto, setShopPhoto] = useState<string | null>(null)
+  const [shopPhoto, setShopPhoto] = useState<string | null>(initial?.shopPhotoUrl ?? null)
   const [shopPhotoStage, setShopPhotoStage] = useState<File | string | null>(null)
   const [shopPhotoPreview, setShopPhotoPreview] = useState<string | null>(null)
-  const [docPhoto, setDocPhoto] = useState<string | null>(null)
+  const [docPhoto, setDocPhoto] = useState<string | null>(initial?.docPhotoUrl ?? null)
   const [docPhotoStage, setDocPhotoStage] = useState<File | string | null>(null)
   const [docPhotoPreview, setDocPhotoPreview] = useState<string | null>(null)
   const [photoError, setPhotoError] = useState('')
-  const [doc, setDoc] = useState<DocType>('gstin')
-  const [gstin, setGstin] = useState('')
+  const [doc, setDoc] = useState<DocType>(initial?.docKind ?? 'gstin')
+  const [gstin, setGstin] = useState(initial?.gstin ?? '')
+  /** WhatsApp updates: reuse the phone number from step 1, or a new one. */
+  const [waMode, setWaMode] = useState<'same' | 'new'>('same')
+  const [waNumber, setWaNumber] = useState('')
   const [saving, setSaving] = useState(false)
   const [verifying, setVerifying] = useState(false)
   const [payOpening, setPayOpening] = useState(false)
@@ -359,6 +374,30 @@ export default function BusinessSetup({
     signature: string
   } | null>(null)
   const gstinValid = GSTIN_RE.test(gstin)
+  const parsedManual = manualCoords
+    .split(',')
+    .map((part) => Number(part.trim()))
+  const manual =
+    parsedManual.length === 2 && parsedManual.every((value) => Number.isFinite(value))
+      ? { lat: parsedManual[0], lng: parsedManual[1] }
+      : null
+  const finalCoords = latlng ?? manual
+  // The "same as phone number" WhatsApp target: the customer phone from
+  // step 1, falling back to the number used to sign in. Normalised to
+  // +91XXXXXXXXXX when it's a plain 10-digit (or 91-prefixed) number.
+  const phoneDigits = (customerPhone || phone).replace(/\D/g, '')
+  const sameWaDigits =
+    phoneDigits.startsWith('91') && phoneDigits.length === 12
+      ? phoneDigits.slice(2)
+      : phoneDigits
+  const sameWaNumber =
+    sameWaDigits.length === 10 ? `+91${sameWaDigits}` : customerPhone.trim() || phone
+  /** Normalises a typed WhatsApp number to +91XXXXXXXXXX, or null if invalid. */
+  function normalizeWaNumber(raw: string): string | null {
+    const digits = raw.replace(/\D/g, '')
+    const local = digits.startsWith('91') && digits.length === 12 ? digits.slice(2) : digits
+    return local.length === 10 ? `+91${local}` : null
+  }
 
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -617,8 +656,8 @@ export default function BusinessSetup({
         setStepError('Enter your shop address.')
         return
       }
-      if (!latlng) {
-        setStepError('Place the map pin on your shop location.')
+      if (!finalCoords) {
+        setStepError('Place the map pin, or enter latitude and longitude below.')
         return
       }
       if (hours.monSat === null || hours.sunday === null) {
@@ -632,6 +671,18 @@ export default function BusinessSetup({
       }
     }
     if (completed === 3) {
+      // WhatsApp step: "same" reuses the phone number already given;
+      // "new" must carry a valid 10-digit number of its own.
+      if (waMode === 'new' && !normalizeWaNumber(waNumber)) {
+        setStepError('Enter a valid 10-digit WhatsApp number, or choose "Same as Phone Number".')
+        return
+      }
+      if (waMode === 'same' && !normalizeWaNumber(sameWaNumber)) {
+        setStepError('We couldn\'t find your phone number — choose "New Number" and type your WhatsApp number.')
+        return
+      }
+    }
+    if (completed === 4) {
       if (!doc) {
         setDocError('Choose a verification document.')
         return
@@ -646,7 +697,7 @@ export default function BusinessSetup({
         return
       }
     }
-    if (completed === 4) {
+    if (completed === 5) {
       // The payment step: open Razorpay's checkout; the handler takes it
       // from there. Nothing to save here.
       await startPayment()
@@ -659,14 +710,19 @@ export default function BusinessSetup({
         await onSave(
           {
             address: address.trim(),
-            ...(latlng ? { lat: latlng.lat, lng: latlng.lng } : {}),
+            ...(finalCoords ? { lat: finalCoords.lat, lng: finalCoords.lng } : {}),
             // Null when nothing was set — also how a previously saved
             // schedule gets cleared on re-edit.
             openingHours:
               hours.monSat === null && hours.sunday === null ? null : hours,
           },
-          1,
+          2,
         )
+      } else if (completed === 3) {
+        // WhatsApp number for updates — saveShop routes it to users/{uid}.
+        const whatsappNumber =
+          waMode === 'same' ? normalizeWaNumber(sameWaNumber) : normalizeWaNumber(waNumber)
+        await onSave({ whatsappNumber: whatsappNumber ?? undefined }, 3)
       } else if (doc === 'gstin') {
         // Auto-verify against the GST network before anything is saved.
         setVerifying(true)
@@ -694,13 +750,13 @@ export default function BusinessSetup({
               docPhotoUrl: null,
               gstinLegalName: check.legalName,
             },
-            2,
+            4,
           )
           void deleteImage(docPhoto)
         } else {
           // Lookup unreachable (key, credits, rate limit, network) — don't
           // block the merchant; fall back to the manual-review path.
-          await onSave({ docKind: 'gstin', gstin, docPhotoUrl: null }, 2)
+          await onSave({ docKind: 'gstin', gstin, docPhotoUrl: null }, 4)
           void deleteImage(docPhoto)
         }
       } else {
@@ -712,7 +768,7 @@ export default function BusinessSetup({
             gstin: '',
             docPhotoUrl,
           },
-          2,
+          4,
         )
         if (docPhotoUrl && docPhotoUrl !== previousDoc) {
           void deleteImage(previousDoc)
@@ -725,14 +781,11 @@ export default function BusinessSetup({
       setSaving(false)
       setVerifying(false)
     }
-    if (completed < 2) {
-      setSubstep((current) => (current + 1) as 0 | 1 | 2)
-    } else {
-      // Documents saved — on to the payment step. (A paid merchant
-      // re-submitting after a failed check is navigated away by the parent
-      // before this runs; the update is then a harmless no-op.)
-      setSubstep(3)
-    }
+    // Every save-point step simply advances to the next one: location (2)
+    // → WhatsApp (3) → documents (4) → payment (5). (A paid merchant
+    // re-submitting after a failed check is navigated away by the parent
+    // before this runs; the update is then a harmless no-op.)
+    setSubstep((completed + 1) as 0 | 1 | 2 | 3 | 4 | 5)
   }
 
   const info = STEP_INFO[substep]
@@ -753,7 +806,7 @@ export default function BusinessSetup({
             </button>
           </div>
           <div className="biz-progress" aria-hidden="true">
-            {[0, 1, 2, 3, 4].map((segment) => (
+            {[0, 1, 2, 3, 4, 5].map((segment) => (
               <span
                 key={segment}
                 className={`biz-seg${segment <= substep ? ' is-done' : ''}`}
@@ -793,6 +846,97 @@ export default function BusinessSetup({
             </button>
           </>
         ) : substep === 3 ? (
+          <>
+            <p className="biz-intro">
+              We’ll send shop updates, verification news and important alerts
+              to this WhatsApp number.
+            </p>
+
+            <label className="biz-label biz-field">
+              WhatsApp number for updates <span className="biz-required">*</span>
+            </label>
+            <div
+              className="biz-choicelist"
+              role="radiogroup"
+              aria-label="WhatsApp number for updates"
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={waMode === 'same'}
+                className={`biz-choice${waMode === 'same' ? ' is-selected' : ''}`}
+                onClick={() => {
+                  setWaMode('same')
+                  setStepError('')
+                }}
+                disabled={saving}
+              >
+                <span
+                  className={`biz-radio${waMode === 'same' ? ' is-selected' : ''}`}
+                  aria-hidden="true"
+                >
+                  {waMode === 'same' && <span className="biz-radio-dot" />}
+                </span>
+                <span className="biz-choice-text">
+                  <span className="biz-choice-name">Same as Phone Number</span>
+                  <span className="biz-choice-sub">
+                    {sameWaNumber
+                      ? `Updates go to ${sameWaNumber}`
+                      : 'Use the phone number you gave us'}
+                  </span>
+                </span>
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={waMode === 'new'}
+                className={`biz-choice${waMode === 'new' ? ' is-selected' : ''}`}
+                onClick={() => {
+                  setWaMode('new')
+                  setStepError('')
+                }}
+                disabled={saving}
+              >
+                <span
+                  className={`biz-radio${waMode === 'new' ? ' is-selected' : ''}`}
+                  aria-hidden="true"
+                >
+                  {waMode === 'new' && <span className="biz-radio-dot" />}
+                </span>
+                <span className="biz-choice-text">
+                  <span className="biz-choice-name">New Number</span>
+                  <span className="biz-choice-sub">
+                    Type a different WhatsApp number
+                  </span>
+                </span>
+              </button>
+            </div>
+
+            {waMode === 'new' && (
+              <>
+                <label className="biz-label biz-field" htmlFor="biz-whatsapp">
+                  WhatsApp number <span className="biz-required">*</span>
+                </label>
+                <input
+                  id="biz-whatsapp"
+                  className="biz-input-plain"
+                  type="tel"
+                  value={waNumber}
+                  maxLength={14}
+                  inputMode="tel"
+                  placeholder="+91 …"
+                  aria-label="WhatsApp number"
+                  onChange={(event) =>
+                    setWaNumber(event.target.value.replace(/[^0-9+ ]/g, '').slice(0, 14))
+                  }
+                />
+                <p className="biz-hint">
+                  We’ll only message this number about your shop — never spam.
+                </p>
+              </>
+            )}
+          </>
+        ) : substep === 4 ? (
           <>
             <p className="biz-intro">
               Verified shops get a badge customers trust. You can post offers
@@ -906,9 +1050,22 @@ export default function BusinessSetup({
 
         {substep === 2 ? (
           <div className="biz-locrow">
-            <LocationPicker onPick={handleLocation} />
+            <LocationPicker center={finalCoords} onPick={handleLocation} />
 
             <div className="biz-locfields">
+              <label className="biz-label biz-field" htmlFor="biz-coords">
+                Exact coordinates (if the map won't load)
+              </label>
+              <input
+                id="biz-coords"
+                className="biz-input-plain"
+                value={manualCoords}
+                placeholder="22.5186, 88.3655"
+                inputMode="decimal"
+                onChange={(event) => setManualCoords(event.target.value)}
+              />
+              <p className="biz-hint">Latitude, longitude — used only when no map pin is set.</p>
+
               <label className="biz-label biz-field" htmlFor="biz-address">
                 Address <span className="biz-required">*</span>
               </label>
@@ -1090,15 +1247,14 @@ export default function BusinessSetup({
           </>
         ) : null}
 
-        {substep === 4 ? (
+        {substep === 5 ? (
           <>
             <p className="biz-intro">
               An annual listing fee of ₹1 activates{shopName ? ` “${shopName}”` : ' your shop'}
-              {' '}for customers and keeps it listed for one year. GSTIN details
-              are verified instantly against the GST portal; every application is
-              personally reviewed and approved within 24 hours. The fee is
-              non-refundable — if your shop is not approved at verification, it
-              is refunded automatically within two days.
+              {' '}for customers and keeps it listed for one year. A GSTIN is
+              checked against the portal when it is reachable; if it isn't, a
+              person reviews your document instead. Every shop is personally
+              reviewed, usually within 24 hours.
             </p>
 
             <ul className="biz-checklist">
@@ -1151,8 +1307,8 @@ export default function BusinessSetup({
 
             {!razorpayKeyId() && (
               <p className="biz-payfine">
-                Payments aren't wired up in this build yet — add
-                VITE_RAZORPAY_KEY_ID to .env and restart Vite.
+                Payments are unavailable right now. Please try again later or
+                contact support.
               </p>
             )}
           </>
@@ -1174,7 +1330,7 @@ export default function BusinessSetup({
               verifying ||
               payOpening ||
               payConfirming ||
-              (substep === 4 && !razorpayKeyId())
+              (substep === 5 && !razorpayKeyId())
             }
           >
             {payConfirming
@@ -1185,11 +1341,11 @@ export default function BusinessSetup({
                   ? 'Checking GSTIN…'
                   : saving
                     ? 'Saving…'
-                    : substep === 4
+                    : substep === 5
                       ? (
                         <>
                           <ArrowIcon />
-                          Pay ₹1 — one time
+                          Pay ₹1 — yearly listing
                         </>
                       )
                       : (

@@ -370,7 +370,11 @@ function stepValid(draft: Draft, step: number): boolean {  if (step === 0) {
     if (draft.dealKind === 'bogo' || draft.dealKind === 'free') {
       return draft.dealValue.trim().length > 0
     }
-    return /^\d+(\.\d+)?$/.test(draft.dealValue.trim()) && Number(draft.dealValue) > 0
+    if (!/^\d+(\.\d+)?$/.test(draft.dealValue.trim())) return false
+    const value = Number(draft.dealValue)
+    if (value <= 0) return false
+    if (draft.dealKind === 'percent' && value > 100) return false
+    return true
   }
   if (step === 1) {
     if (draft.redeemKind === 'code') {
@@ -385,7 +389,12 @@ function stepValid(draft: Draft, step: number): boolean {  if (step === 0) {
     if (!draft.startsAt || !draft.endsAt) return false
     const start = new Date(draft.startsAt).getTime()
     const end = new Date(draft.endsAt).getTime()
-    return Number.isFinite(start) && Number.isFinite(end) && end > start
+    return (
+      Number.isFinite(start) &&
+      Number.isFinite(end) &&
+      end > start &&
+      start >= Date.now() - 5 * 60 * 1000
+    )
   }
   return draft.honour
 }
@@ -405,6 +414,17 @@ export default function BusinessOfferCreate({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [photoBusy, setPhotoBusy] = useState<0 | 1 | null>(null)
+  const [removedPhotos, setRemovedPhotos] = useState<string[]>([])
+  const [confirmExit, setConfirmExit] = useState(false)
+
+  function requestExit(): void {
+    const dirty = !sent && (step > 0 || Boolean(draft.headline.trim() || draft.dealValue.trim()))
+    if (dirty) {
+      setConfirmExit(true)
+      return
+    }
+    onExit()
+  }
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
     setDraft((current) => ({ ...current, [key]: value }))
@@ -484,9 +504,13 @@ export default function BusinessOfferCreate({
   async function handleSubmit() {
     setSaving(true)
     setError('')
-    const ref = `B-${Math.floor(10000 + Math.random() * 90000)}`
+    const ref = `B-${globalThis.crypto?.randomUUID?.().slice(0, 8).toUpperCase() ?? Date.now().toString(36).toUpperCase()}`
     try {
       await persist('review', ref)
+      // Only now that the document no longer references them is it safe to
+      // delete the replaced/removed uploads.
+      removedPhotos.forEach((url) => void deleteImage(url))
+      setRemovedPhotos([])
       setSentRef(ref)
       setSent(true)
       scrollTop()
@@ -503,6 +527,11 @@ export default function BusinessOfferCreate({
       setStep(step + 1)
       scrollTop()
     } else {
+      const minBill = Number(draft.minBill.replace(/[^\d.]/g, ''))
+      if (draft.minBillOn && !(minBill > 0)) {
+        setError('Enter a valid minimum bill amount, or turn the minimum off.')
+        return
+      }
       void handleSubmit()
     }
   }
@@ -514,7 +543,9 @@ export default function BusinessOfferCreate({
     const previous = slot === 0 ? draft.photo0 : draft.photo1
     try {
       const url = await uploadImage(file, nextImagePath(uid, 'offers'))
-      if (previous && previous !== url) void deleteImage(previous)
+      if (previous && previous !== url) {
+        setRemovedPhotos((list) => [...list, previous])
+      }
       set(slot === 0 ? 'photo0' : 'photo1', url)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't upload the photo.")
@@ -541,7 +572,7 @@ export default function BusinessOfferCreate({
         <h1 className="biz-sent-h">Sent for a quick check.</h1>
         <p className="biz-sent-body">
           We review every offer so customers can trust it. Most are approved
-          within 2 hours. It goes live at your start time.
+          within 24 hours. It goes live at your start time.
         </p>
         <p className="biz-sent-ref">Offer · {sentRef} · Status: in review</p>
         <button type="button" className="btn-primary biz-btn biz-sent-go" onClick={onExit}>
@@ -572,7 +603,7 @@ export default function BusinessOfferCreate({
               className="biz-photodel"
               aria-label="Remove photo"
               onClick={() => {
-                void deleteImage(url)
+                setRemovedPhotos((list) => (url ? [...list, url] : list))
                 set(slot === 0 ? 'photo0' : 'photo1', '')
               }}
             >
@@ -993,7 +1024,7 @@ export default function BusinessOfferCreate({
           type="button"
           className="biz-ob-back nz-icon-btn"
           aria-label="Back to my offers"
-          onClick={onExit}
+          onClick={requestExit}
         >
           <BackSvg />
         </button>
@@ -1060,6 +1091,21 @@ export default function BusinessOfferCreate({
             {step === 3 && (saving ? 'Submitting…' : <><SendSvg /> Submit for review</>)}
           </button>
         </div>
+
+        {confirmExit && (
+          <div className="biz-modal-backdrop" onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setConfirmExit(false)
+          }}>
+            <div className="biz-modal-card" role="dialog" aria-modal="true" aria-label="Leave offer builder">
+              <h2 className="biz-modal-title">Leave without submitting?</h2>
+              <p className="biz-modal-body">This offer hasn't been sent for review. Your edits will be lost.</p>
+              <div className="admin-modalfoot">
+                <button type="button" className="btn-danger biz-btn" onClick={onExit}>Leave anyway</button>
+                <button type="button" className="btn-secondary biz-btn" onClick={() => setConfirmExit(false)}>Keep editing</button>
+              </div>
+            </div>
+          </div>
+        )}
       </form>
     </section>
   )

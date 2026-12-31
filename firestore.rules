@@ -22,6 +22,7 @@ service cloud.firestore {
       // Google accounts are verified, and a missing claim must not lock the
       // console out.
       return signedIn()
+        && request.auth.token.email_verified == true
         && request.auth.token.email != null
         && request.auth.token.email.lower() in [
           'supritpahari123@gmail.com',
@@ -47,7 +48,11 @@ service cloud.firestore {
       allow get: if signedIn()
         && (request.auth.uid == uid || isAdmin());
       allow list: if isAdmin();
-      allow create, update: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn()
+        && request.auth.uid == uid
+        // Verification flags belong to the server OTP endpoints — the
+        // browser must never be able to assert a verified email/phone.
+        && request.resource.data.keys().hasOnly(['profile', 'email', 'whatsappNumber']);
       allow delete: if false;
 
       // Saved offers — one doc per bookmark, id = offer id. Guests can't
@@ -70,15 +75,26 @@ service cloud.firestore {
       allow get, list: if true;
       // Only the merchant creates their shop; admins may update review
       // fields (verification / reviewNote) but never create or delete.
-      allow create: if signedIn() && request.auth.uid == uid;
-      // Admins keep full update; the owner may update everything EXCEPT
-      // the payment fields — those are written only by the server
-      // functions (Admin SDK bypasses these rules), never by the browser,
-      // so a merchant can't forge paymentDone/feeExpiresAt from the console.
+      // New shops start unverified and unpaid — verification is an admin
+      // verdict, payment is settled server-side by Razorpay.
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly([
+          'name', 'category', 'ownerName', 'customerPhone', 'showPhone',
+          'address', 'lat', 'lng', 'openingHours', 'holidayMode',
+          'shopPhotoUrl', 'docKind', 'gstin', 'docPhotoUrl',
+          'gstinLegalName', 'setupStep', 'verification', 'reviewNote',
+          'updatedAt',
+        ])
+        && (!('verification' in request.resource.data)
+          || request.resource.data.verification == 'pending');
+      // Admins keep full update; owners may edit their own profile fields
+      // but never verdicts, review notes, payment or fee fields.
       allow update: if signedIn() && isAdmin()
         || (signedIn() && request.auth.uid == uid
             && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
               'paymentDone', 'paymentId', 'feeExpiresAt', 'setupDone',
+              'verification', 'reviewNote',
             ]));
       allow delete: if false;
 
@@ -117,7 +133,10 @@ service cloud.firestore {
       // only their own doc.
       match /followers/{followerUid} {
         allow get, list: if signedIn() && (request.auth.uid == uid || isAdmin());
-        allow create, delete: if signedIn() && request.auth.uid == followerUid;
+        allow create: if signedIn()
+          && request.auth.uid == followerUid
+          && request.resource.data.keys().hasOnly(['followedAt', 'shopName', 'shopCategory', 'shopPhotoUrl']);
+        allow delete: if signedIn() && request.auth.uid == followerUid;
       }
 
       // The shop's public reviews — one doc per (offer, customer), doc
@@ -133,6 +152,7 @@ service cloud.firestore {
           && request.resource.data.rating is int
           && request.resource.data.rating >= 1
           && request.resource.data.rating <= 5
+          && reviewId == request.resource.data.offerId + '_' + request.auth.uid
           && request.resource.data.keys().hasOnly([
             'customerUid', 'shopUid', 'offerId', 'offerRating',
             'rating', 'comment', 'customerName', 'createdAt',
@@ -249,9 +269,22 @@ service cloud.firestore {
       // The owning merchant writes their own mirrors; admins may create
       // mirrors when they approve an offer (the doc did not exist before),
       // which the owning-merchant-only create rule used to block.
-      allow create: if signedIn()
-        && (isAdmin() || request.resource.data.shopUid == request.auth.uid);
-      allow update, delete: if signedIn()
+      // A mirror may only be published for an actual verified, paid shop —
+      // otherwise the client-side sync gate is just decoration.
+      function mirrorOwnerAllowed() {
+        return signedIn()
+          && request.resource.data.shopUid == request.auth.uid
+          && get(/databases/$(database)/documents/shops/$(request.auth.uid)).data.verification == 'verified'
+          && get(/databases/$(database)/documents/shops/$(request.auth.uid)).data.paymentDone == true;
+      }
+      allow create: if isAdmin() || mirrorOwnerAllowed();
+      allow update: if isAdmin()
+        || (signedIn()
+          && resource.data.shopUid == request.auth.uid
+          && request.resource.data.shopUid == resource.data.shopUid
+          && get(/databases/$(database)/documents/shops/$(request.auth.uid)).data.verification == 'verified'
+          && get(/databases/$(database)/documents/shops/$(request.auth.uid)).data.paymentDone == true);
+      allow delete: if signedIn()
         && (isAdmin() || resource.data.shopUid == request.auth.uid);
     }
 
@@ -275,9 +308,10 @@ service cloud.firestore {
         // offer — keep statistics and redemptions honest.
         && request.resource.data.customerUid != request.resource.data.shopUid
         && request.resource.data.usedAt == null
-        && request.resource.data.keys().hasAll([
-             'shopUid', 'shopName', 'offerId', 'offerTitle', 'customerUid',
-             'claimedAt', 'endsAt', 'usedAt', 'usedBy',
+        && request.resource.data.keys().hasOnly([
+             'shopUid', 'shopName', 'offerId', 'offerTitle', 'discountLabel',
+             'customerUid', 'claimedAt', 'endsAt', 'usedAt', 'usedBy',
+             'revokedAt', 'revokedBy',
            ]);
       allow update: if signedIn()
         && (resource.data.shopUid == request.auth.uid || isAdmin())
@@ -286,7 +320,15 @@ service cloud.firestore {
         && request.resource.data.customerUid == resource.data.customerUid
         && request.resource.data.shopUid == resource.data.shopUid
         && request.resource.data.offerId == resource.data.offerId
-        && request.resource.data.claimedAt == resource.data.claimedAt;
+        && request.resource.data.offerTitle == resource.data.offerTitle
+        && request.resource.data.discountLabel == resource.data.discountLabel
+        && request.resource.data.endsAt == resource.data.endsAt
+        && request.resource.data.claimedAt == resource.data.claimedAt
+        && request.resource.data.keys().hasOnly([
+          'shopUid', 'shopName', 'offerId', 'offerTitle', 'discountLabel',
+          'customerUid', 'claimedAt', 'endsAt', 'usedAt', 'usedBy',
+          'revokedAt', 'revokedBy',
+        ]);
       allow delete: if false;
     }
 

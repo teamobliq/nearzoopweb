@@ -21,6 +21,8 @@ import { MapFailure } from './MapFailure'
 type Props = {
   /** Fires once on load and after every drag/zoom settles. */
   onPick: (fix: LocationFix) => void
+  /** Saved pin to open at when the merchant is resuming setup. */
+  center?: { lat: number; lng: number } | null
   /** First drag or map tap — the shell hides the "drag the map" tip. */
   onMoved: () => void
   /** A tap dropped the pin on an exact spot. */
@@ -29,7 +31,7 @@ type Props = {
 
 const INITIAL_ZOOM = 17
 
-export default function MaplibrePicker({ onPick, onMoved, onPinSet }: Props) {
+export default function MaplibrePicker({ center, onPick, onMoved, onPinSet }: Props) {
   const hostRef = useRef<HTMLDivElement | null>(null)
   const loadedRef = useRef(false)
   const { attempt, failed, fail, retry } = useMapRetry()
@@ -41,7 +43,7 @@ export default function MaplibrePicker({ onPick, onMoved, onPinSet }: Props) {
     let map: MLMap | null = null
     loadedRef.current = false
 
-    const start = cachedCoords()
+    const start = center ?? cachedCoords()
 
     void (async () => {
       const style = await nzMapStyle()
@@ -71,6 +73,7 @@ export default function MaplibrePicker({ onPick, onMoved, onPinSet }: Props) {
       report()
       created.on('moveend', report)
       created.on('dragstart', onMoved)
+      created.on('dragend', () => onPinSet?.())
       // Tap anywhere to drop the centre pin exactly on that spot — moveend
       // then reports the new coordinates and resolves its address.
       created.on('click', (event) => {

@@ -15,6 +15,7 @@ import { NZ_GOOGLE_STYLE, loadGoogleMaps } from './googleMaps'
 
 type Props = {
   apiKey: string
+  center?: { lat: number; lng: number } | null
   /** Fires once on load and after every pan/zoom settles. */
   onPick: (fix: LocationFix) => void
   /** First drag or map tap — the shell hides the "drag the map" tip. */
@@ -27,7 +28,7 @@ type Props = {
 
 const INITIAL_ZOOM = 17
 
-export default function GooglePicker({ apiKey, onPick, onMoved, onPinSet, onFail }: Props) {
+export default function GooglePicker({ apiKey, center, onPick, onMoved, onPinSet, onFail }: Props) {
   const hostRef = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
@@ -47,7 +48,7 @@ export default function GooglePicker({ apiKey, onPick, onMoved, onPinSet, onFail
     void loadGoogleMaps(apiKey)
       .then(() => {
         if (cancelled) return
-        const start = cachedCoords()
+        const start = center ?? cachedCoords()
         map = new google.maps.Map(host, {
           center: start ?? { ...FALLBACK_FIX },
           zoom: INITIAL_ZOOM,
@@ -71,6 +72,7 @@ export default function GooglePicker({ apiKey, onPick, onMoved, onPinSet, onFail
         // settles — Google's equivalent of MapLibre's moveend.
         map.addListener('idle', report)
         map.addListener('dragstart', () => onMoved())
+        map.addListener('dragend', () => onPinSet?.())
         // Tap anywhere to drop the centre pin exactly on that spot — idle
         // then reports the new coordinates and resolves its address.
         map.addListener('click', (event: google.maps.MapMouseEvent) => {

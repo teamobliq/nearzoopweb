@@ -46,6 +46,9 @@ export type ShopDraft = {
   /** Merchant contact email — required at registration. Stored on the
       private users/{uid} account doc, never on the public shop doc. */
   email?: string
+  /** WhatsApp number for merchant updates — same deal as email: pulled out
+      by saveShop onto the private users/{uid} doc, never the public shop. */
+  whatsappNumber?: string
   customerPhone: string
   showPhone: boolean
   address: string
@@ -66,7 +69,8 @@ export type ShopDraft = {
 
 /** A partial write: any subset of the draft plus wizard progress markers. */
 export type ShopPatch = Partial<ShopDraft> & {
-  setupStep?: 0 | 1 | 2
+  /** Last completed wizard substep (see BusinessSetup's STEP_INFO). */
+  setupStep?: 0 | 1 | 2 | 3 | 4
   setupDone?: boolean
   verification?: Verification
   /** Annual ₹1 Razorpay fee — settled flag + reference + the paid
@@ -81,7 +85,7 @@ export type ShopPatch = Partial<ShopDraft> & {
 export type Verification = 'pending' | 'verified' | 'failed'
 
 export type ShopRecord = ShopDraft & {
-  setupStep?: 0 | 1 | 2
+  setupStep?: 0 | 1 | 2 | 3 | 4
   setupDone?: boolean
   verification: Verification
   paymentDone?: boolean
@@ -138,17 +142,21 @@ const FEED_SHOP_KEYS = [
 ] as const
 
 /** Merges a partial write into the merchant's shop doc (creates it if needed).
- *  `email` is pulled out and written to the private users/{uid} account doc —
- *  shops/{uid} is world-readable, so contact details must not live there. */
+ *  `email` and `whatsappNumber` are pulled out and written to the private
+ *  users/{uid} account doc — shops/{uid} is world-readable, so contact
+ *  details must not live there. */
 export async function saveShop(uid: string, patch: ShopPatch): Promise<void> {
-  const { email, ...shopPatch } = patch
+  const { email, whatsappNumber, ...shopPatch } = patch
   await setDoc(
     doc(db, 'shops', uid),
     { ...shopPatch, updatedAt: serverTimestamp() },
     { merge: true },
   )
-  if (email !== undefined) {
-    await setDoc(doc(db, 'users', uid), { email }, { merge: true })
+  const userPatch: { email?: string; whatsappNumber?: string } = {}
+  if (email !== undefined) userPatch.email = email
+  if (whatsappNumber !== undefined) userPatch.whatsappNumber = whatsappNumber
+  if (Object.keys(userPatch).length > 0) {
+    await setDoc(doc(db, 'users', uid), userPatch, { merge: true })
   }
   // Mirror upkeep: a field the public feed copies changed, so re-sync
   // every mirror this shop owns. Fire-and-forget — a failed sync (e.g.

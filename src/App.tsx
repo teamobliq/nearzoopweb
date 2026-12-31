@@ -214,7 +214,20 @@ function App() {
       // local stack and restore the screen that is now on top. Deep-link and
       // merchant/admin URLs carry no marker, so they are left to the route
       // logic above.
-      const state = window.history.state as { nzScreen?: Screen; nzShop?: boolean } | null
+      const state = window.history.state as {
+        nzScreen?: Screen
+        nzShop?: boolean
+        nzOffer?: boolean
+        offerUid?: string
+        offerOfferId?: string
+      } | null
+      // An in-app offer entry has a clean URL, so its ids live in history
+      // state — otherwise Back would fall through to Splash.
+      if (state?.nzOffer && state.offerUid && state.offerOfferId) {
+        setRoute('customer')
+        setDeepLink({ uid: state.offerUid, offerId: state.offerOfferId })
+        return
+      }
       if (state?.nzScreen) {
         // The browser landed on one of our pushed entries — restore that
         // screen and drop any deeper entries so the stack matches history.
@@ -287,7 +300,11 @@ function App() {
       offerShareUrl() to build a deep link for recipients. */
   function openOffer(uid: string, offerId: string) {
     try {
-      window.history.pushState({ nzOffer: true }, '', import.meta.env.BASE_URL || '/')
+      window.history.pushState(
+        { nzOffer: true, offerUid: uid, offerOfferId: offerId },
+        '',
+        import.meta.env.BASE_URL || '/',
+      )
     } catch {
       // History unavailable — the screen still opens, the URL just lags.
     }
@@ -343,10 +360,12 @@ function App() {
     }
     setShopUid(null)
     setRoute('customer')
+    // A shared link has no Home entry underneath — create one explicitly.
+    go('home')
   }
 
-  /** "Sign in to claim" on an offer page — the auth flow takes over, then
-      lands on Home (the offer stays reachable from there). */
+  /** "Sign in to claim" on an offer page — auth takes over, then the offer
+      reappears because its deep link is kept in state. */
   function signInFromOffer() {
     setAuthReturn('home')
     try {
@@ -354,7 +373,6 @@ function App() {
     } catch {
       // State still switches below.
     }
-    setDeepLink(null)
     go('auth')
   }
 

@@ -17,19 +17,18 @@ type Props = {
   offers: OfferRecord[]
   /** Raw view events from the shop's own stream. */
   views: ViewEvent[]
+  /** Dashboard-owned range so it survives tab switches. */
+  range?: RangeKind
+  onRangeChange?: (range: RangeKind) => void
 }
 
-type RangeKind = '7d' | '30d' | 'puja'
+type RangeKind = '7d' | '30d' | '90d'
 
 const RANGES: { kind: RangeKind; label: string }[] = [
   { kind: '7d', label: '7 days' },
   { kind: '30d', label: '30 days' },
-  { kind: 'puja', label: 'Puja season' },
+  { kind: '90d', label: '90 days' },
 ]
-
-/** The Puja shopping window — one constant, adjust the two dates each
-    year. ISO days compare correctly as strings. */
-const PUJA_SEASON = { start: '2026-09-15', end: '2026-10-31' }
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
@@ -61,7 +60,7 @@ function daysAgo(n: number): string {
 function rangeWindow(kind: RangeKind): { start: string; end: string } {
   if (kind === '7d') return { start: daysAgo(6), end: isoDay() }
   if (kind === '30d') return { start: daysAgo(29), end: isoDay() }
-  return PUJA_SEASON
+  return { start: daysAgo(89), end: isoDay() }
 }
 
 /** The same-length window immediately before the selected one — the "vs
@@ -69,25 +68,10 @@ function rangeWindow(kind: RangeKind): { start: string; end: string } {
 function prevWindow(kind: RangeKind): { start: string; end: string } {
   if (kind === '7d') return { start: daysAgo(13), end: daysAgo(7) }
   if (kind === '30d') return { start: daysAgo(59), end: daysAgo(30) }
-  const length =
-    (Date.parse(`${PUJA_SEASON.end}T00:00:00Z`) -
-      Date.parse(`${PUJA_SEASON.start}T00:00:00Z`)) /
-      86_400_000 +
-    1
-  return {
-    start: shiftIso(PUJA_SEASON.start, -length),
-    end: shiftIso(PUJA_SEASON.start, -1),
-  }
+  return { start: daysAgo(179), end: daysAgo(90) }
 }
 
 /** Shifts an ISO day by N days (negative goes back). */
-function shiftIso(iso: string, days: number): string {
-  const [y, m, d] = iso.split('-').map(Number)
-  const at = new Date(y, (m || 1) - 1, d || 1)
-  at.setDate(at.getDate() + days)
-  return isoDay(at)
-}
-
 /** Whole days covered by an inclusive ISO window. */
 function windowLength(start: string, end: string): number {
   return (
@@ -137,10 +121,15 @@ function ChartSvg() {
   )
 }
 
-export default function BusinessInsights({ shopName, offers, views }: Props) {
-  const [range, setRange] = useState<RangeKind>('7d')
-  const { start, end } = rangeWindow(range)
-  const prev = prevWindow(range)
+export default function BusinessInsights({ shopName, offers, views, range, onRangeChange }: Props) {
+  const [localRange, setLocalRange] = useState<RangeKind>('7d')
+  const activeRange = range ?? localRange
+  const setRange = (next: RangeKind) => {
+    if (range === undefined) setLocalRange(next)
+    onRangeChange?.(next)
+  }
+  const { start, end } = rangeWindow(activeRange)
+  const prev = prevWindow(activeRange)
   const windowDays = windowLength(start, end)
 
   // Views are raw events — the public landing writes one doc per open,

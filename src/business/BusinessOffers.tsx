@@ -9,6 +9,9 @@ import { fmtDay, fmtWhen, rel } from './when'
 
 type Props = {
   offers: OfferRecord[]
+  /** Dashboard-owned filter so it survives tab switches. */
+  filter?: FilterKey
+  onFilterChange?: (key: FilterKey) => void
   /** FAB and empty-state CTA — opens the offer builder. */
   onCreate: () => void
   /** Clicking an offer card — opens the Offer Details screen. */
@@ -179,8 +182,13 @@ function OfferCard({
   )
 }
 
-export default function BusinessOffers({ offers, onCreate, onOpen }: Props) {
-  const [filter, setFilter] = useState<FilterKey>('all')
+export default function BusinessOffers({ offers, filter, onFilterChange, onCreate, onOpen }: Props) {
+  const [localFilter, setLocalFilter] = useState<FilterKey>('all')
+  const activeFilter = filter ?? localFilter
+  const setFilter = (key: FilterKey) => {
+    if (filter === undefined) setLocalFilter(key)
+    onFilterChange?.(key)
+  }
 
   const counts: Record<FilterKey, number> = {
     all: offers.length,
@@ -193,9 +201,9 @@ export default function BusinessOffers({ offers, onCreate, onOpen }: Props) {
   }
 
   const visible =
-    filter === 'all'
+    activeFilter === 'all'
       ? offers
-      : offers.filter((offer) => bucket(offer.status ?? 'live') === filter)
+      : offers.filter((offer) => bucket(offer.status ?? 'live') === activeFilter)
 
   return (
     <section className="biz-offers" aria-label="Your offers">
@@ -241,7 +249,7 @@ export default function BusinessOffers({ offers, onCreate, onOpen }: Props) {
               <button
                 key={f.key}
                 type="button"
-                className={`biz-fchip${filter === f.key ? ' is-on' : ''}`}
+                className={`biz-fchip${activeFilter === f.key ? ' is-on' : ''}`}
                 onClick={() => setFilter(f.key)}
               >
                 {f.label} · {fmt(counts[f.key])}

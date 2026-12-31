@@ -114,7 +114,7 @@ export default function BusinessSignIn({ onOpenDoc }: Props) {
   const [confirmation, setConfirmation] = useState<ConfirmationResult | null>(null)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
-  const [setupStart, setSetupStart] = useState<0 | 1 | 2 | 3 | 4>(0)
+  const [setupStart, setSetupStart] = useState<0 | 1 | 2 | 3 | 4 | 5>(0)
   const [booting, setBooting] = useState(true)
   const [bootError, setBootError] = useState('')
   const [setupError, setSetupError] = useState('')
@@ -138,15 +138,16 @@ export default function BusinessSignIn({ onOpenDoc }: Props) {
       // A rejected shop re-opens on the failed screen — the merchant sees the
       // admin's reason and the "Upload another document" path instead of a
       // silently unbadged dashboard.
-      if (shop.verification === 'failed') {
-        setStep('failed')
+      // Renewal wins over a failed verdict: a lapsed shop must pay before
+      // it can be reviewed again, otherwise it sits on "checking" forever.
+      // The renewal is the same ₹1 checkout, nothing else to redo.
+      if (feeExpired(shop)) {
+        setSetupStart(5)
+        setStep('setup')
         return
       }
-      // A lapsed paid year re-opens the wizard at its payment step — the
-      // renewal is the same ₹1 checkout, nothing else to redo.
-      if (feeExpired(shop)) {
-        setSetupStart(4)
-        setStep('setup')
+      if (shop.verification === 'failed') {
+        setStep('failed')
         return
       }
       // Paid but unapproved — GSTIN-checked or not — stays on the waiting
@@ -159,9 +160,11 @@ export default function BusinessSignIn({ onOpenDoc }: Props) {
       return
     }
     if (shop) {
-      // Saved progress skips the new email step for returning merchants.
+      // Saved progress skips the new email step for returning merchants:
+      // setupStep is the last completed wizard substep, so resume one past
+      // it — except details (0), which also skips the email step (1).
       const done = shop.setupStep ?? -1
-      setSetupStart((done < 0 ? 0 : Math.min(done + 2, 4)) as 0 | 1 | 2 | 3 | 4)
+      setSetupStart((done < 0 ? 0 : done === 0 ? 2 : Math.min(done + 1, 5)) as 0 | 1 | 2 | 3 | 4 | 5)
     }
     // Diagnostic: if a finished merchant ever lands here again, the console
     // records exactly what the boot read saw.
@@ -338,7 +341,7 @@ export default function BusinessSignIn({ onOpenDoc }: Props) {
    */
   async function saveProgress(
     patch: ShopPatch,
-    completedStep: 0 | 1 | 2,
+    completedStep: 0 | 1 | 2 | 3 | 4,
   ): Promise<void> {
     const user = auth.currentUser
     if (!user) {
@@ -351,7 +354,7 @@ export default function BusinessSignIn({ onOpenDoc }: Props) {
       await saveShop(user.uid, {
         ...patch,
         setupStep: completedStep,
-        ...(completedStep === 2 && paid
+        ...(completedStep === 4 && paid
           ? // Every re-submission waits for a person's verdict — the GSTIN
             // check alone never puts a shop live.
             { verification: 'pending' as const }
@@ -363,7 +366,7 @@ export default function BusinessSignIn({ onOpenDoc }: Props) {
       )
       throw new Error('save failed')
     }
-    if (completedStep === 2 && paid) {
+    if (completedStep === 4 && paid) {
       // Re-submission after a failed check — the fee is settled, so the
       // waiting screen takes over again until the admin re-reviews.
       setStep('checking')
@@ -436,7 +439,7 @@ export default function BusinessSignIn({ onOpenDoc }: Props) {
 
   /** Jumps a merchant back to the wizard's payment step to renew. */
   function startRenewal(): void {
-    setSetupStart(4)
+    setSetupStart(5)
     setStep('setup')
   }
 
@@ -501,6 +504,7 @@ export default function BusinessSignIn({ onOpenDoc }: Props) {
       <BusinessDashboard
         uid={user.uid}
         onSignOut={leaveAuth}
+        onVerificationFailed={() => setStep('failed')}
         onRenew={startRenewal}
       />
     )
@@ -521,6 +525,7 @@ export default function BusinessSignIn({ onOpenDoc }: Props) {
     }
     return (
       <BusinessSetup
+        initial={savedShop ?? watchedShop ?? null}
         uid={setupUid}
         phone={merchantPhone()}
         startStep={setupStart}
@@ -543,7 +548,7 @@ export default function BusinessSignIn({ onOpenDoc }: Props) {
           step === 'failed'
             ? () => {
                 // "Upload another document" re-enters the wizard at verification.
-                setSetupStart(3)
+                setSetupStart(4)
                 setStep('setup')
               }
             : undefined
@@ -567,13 +572,25 @@ export default function BusinessSignIn({ onOpenDoc }: Props) {
             error={error}
           />
         ) : (
-          <VerifyCode
-            phone={maskPhone(phone)}
-            onSubmit={verify}
-            onResend={resend}
-            sub={`Sent to ${maskPhone(phone)}.`}
-            submitLabel="Verify"
-          />
+          <>
+            <VerifyCode
+              phone={maskPhone(phone)}
+              onSubmit={verify}
+              onResend={resend}
+              sub={`Sent to ${maskPhone(phone)}.`}
+              submitLabel="Verify"
+            />
+            <button
+              type="button"
+              className="biz-linkbtn"
+              onClick={() => {
+                resetVerifier()
+                setStep('phone')
+              }}
+            >
+              Use a different number
+            </button>
+          </>
         )}
 
         <BizLegal
