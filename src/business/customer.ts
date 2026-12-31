@@ -9,13 +9,8 @@
     Legacy `customers/{uid}` docs (name / mobile / email) are still read as a
     fallback so nothing created earlier disappears. */
 
-import {
-  doc,
-  getDoc,
-  onSnapshot,
-  setDoc,
-  type Timestamp,
-} from 'firebase/firestore'
+import { doc, getDoc, onSnapshot, setDoc, type Timestamp } from 'firebase/firestore'
+import { useEffect, useState } from 'react'
 import { db } from '../firebase'
 
 export type CustomerProfile = {
@@ -43,6 +38,9 @@ type ProfileMap = {
 type UserDoc = {
   profile?: ProfileMap | null
   phoneVerified?: boolean
+  /** 'user' | 'business' — set at account creation and flipped to
+      'business' once the merchant registration completes. */
+  userType?: 'user' | 'business'
 }
 
 function text(value: unknown): string | null {
@@ -154,4 +152,24 @@ export async function saveCustomer(uid: string, patch: CustomerPatch): Promise<v
     },
     { merge: true },
   )
+}
+
+/** The account's role: 'user' | 'business'. Defaults to 'user' (matching
+    the server-side default in api/email-otp.js) until registration
+    completes and the flag flips to 'business'. */
+export function useUserType(uid: string | null): 'user' | 'business' {
+  const [type, setType] = useState<'user' | 'business'>('user')
+  useEffect(() => {
+    if (!uid) return
+    const unsub = onSnapshot(
+      doc(db, 'users', uid),
+      (snap) => {
+        const data = snap.exists() ? snap.data() : null
+        setType(data?.userType === 'business' ? 'business' : 'user')
+      },
+    )
+    return unsub
+  }, [uid])
+  // Without a signed-in uid there is no account to be a business.
+  return uid && type === 'business' ? 'business' : 'user'
 }

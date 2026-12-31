@@ -10,6 +10,7 @@
 import crypto from 'node:crypto'
 import { cert, getApps, initializeApp } from 'firebase-admin/app'
 import { getFirestore } from 'firebase-admin/firestore'
+import { deliverInvoice } from './invoice.js'
 
 const YEAR_MS = 365 * 24 * 60 * 60 * 1000
 
@@ -222,9 +223,18 @@ export async function settleFee({ shopUid, paymentId, orderId, amount, currency,
       status: 'captured',
       via,
       at: new Date().toISOString(),
+      invoiceSent: false,
     })
     return { feeExpiresAt }
   })
+
+  // The registration invoice is delivered for the settled payment —
+  // idempotent via the payment's invoiceSent flag.
+  try {
+    await deliverInvoice({ firestore, shopUid })
+  } catch (err) {
+    console.warn('settleFee: invoice delivery failed:', err?.message ?? err)
+  }
 
   return { feeExpiresAt: result.feeExpiresAt }
 }

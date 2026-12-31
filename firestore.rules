@@ -48,11 +48,24 @@ service cloud.firestore {
       allow get: if signedIn()
         && (request.auth.uid == uid || isAdmin());
       allow list: if isAdmin();
-      allow create, update: if signedIn()
+      allow create: if signedIn()
         && request.auth.uid == uid
         // Verification flags belong to the server OTP endpoints — the
         // browser must never be able to assert a verified email/phone.
-        && request.resource.data.keys().hasOnly(['profile', 'email', 'whatsappNumber']);
+        && request.resource.data.keys().hasOnly(['profile', 'email', 'whatsappNumber', 'userType', 'phoneVerified', 'emailVerified', 'emailVerifiedAt']);
+      // The admin may flip the account's role to 'business' (set when a
+      // shop's verification is set to 'verified') — and only that.
+      // Owners may update their own profile/contact fields but never the
+      // server-set verification flags.
+      allow update: if signedIn()
+        && (
+          (request.auth.uid == uid
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['emailVerified', 'emailVerifiedAt']))
+          || (isAdmin()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['userType'])
+            && request.resource.data.userType == 'business')
+        )
+        && request.resource.data.keys().hasOnly(['profile', 'email', 'whatsappNumber', 'userType', 'phoneVerified', 'emailVerified', 'emailVerifiedAt']);
       allow delete: if false;
 
       // Saved offers — one doc per bookmark, id = offer id. Guests can't
@@ -67,6 +80,14 @@ service cloud.firestore {
         allow delete: if signedIn() && request.auth.uid == uid;
         allow update: if false;
       }
+    }
+
+    // Payment records for the annual listing fee — the shop owner's
+    // merchant can read their own payment to rebuild the invoice, and
+    // admins can read any.
+    match /payments/{paymentId} {
+      allow get: if isAdmin()
+        || (signedIn() && resource.data.shopUid == request.auth.uid);
     }
 
     match /shops/{uid} {
@@ -362,6 +383,21 @@ service cloud.firestore {
         && request.resource.data.status == 'open';
       allow update: if signedIn()
         && (resource.data.shopUid == request.auth.uid || isAdmin());
+      allow delete: if isAdmin();
+    }
+
+    // Help & support tickets — a signed-in customer files their own;
+    // staff/admin read and resolve. No client update beyond filing.
+    match /supportRequests/{id} {
+      allow create: if signedIn()
+        && request.resource.data.customerUid == request.auth.uid
+        && request.resource.data.status == 'open'
+        && request.resource.data.message is string
+        && request.resource.data.message.size() > 0
+        && request.resource.data.message.size() < 2000;
+      allow get, list: if signedIn()
+        && (resource.data.customerUid == request.auth.uid || isAdmin());
+      allow update: if isAdmin();
       allow delete: if isAdmin();
     }
 

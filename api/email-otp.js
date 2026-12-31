@@ -131,6 +131,7 @@ export default async function handler(req, res) {
           email: record.email,
           emailVerified: true,
           emailVerifiedAt: new Date(),
+          userType: 'user',
         },
         { merge: true },
       )

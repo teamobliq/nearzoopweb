@@ -20,6 +20,7 @@ import NotificationsOverlay from './components/NotificationsOverlay'
 import { useDesktop } from './hooks/useDesktop'
 import ShopProfile from './screens/ShopProfile'
 import { cachedCoords } from './business/geocode'
+import { useUserType } from './business/customer'
 import './App.css'
 
 // The admin console ships as its own chunk — absent from the main bundle.
@@ -160,6 +161,8 @@ function App() {
   const [deepLink, setDeepLink] = useState<DeepLink | null>(readDeepLink)
   const [screen, setScreen] = useState<Screen>('splash')
   const [session, setSession] = useState<Session>({ variant: 'guest' })
+  const signedUid = session.variant === 'signed-in' ? session.uid ?? null : null
+  const userType = useUserType(signedUid)
   // Where the auth flow hands back to: the first run continues into the
   // location step; signing in from Home's You tab returns straight home.
   const [authReturn, setAuthReturn] = useState<'locate' | 'home'>('locate')
@@ -439,6 +442,35 @@ function App() {
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [navKey])
+
+  // A business-flagged user can never access the user tab (customer
+  // screens). The business portal / admin / merchant docs stay open.
+  if (userType === 'business' && (route === 'customer' || route === 'shop')) {
+    return view(
+      'up',
+      <main
+        style={{
+          minHeight: '100dvh',
+          display: 'grid',
+          placeItems: 'center',
+          background: 'var(--color-cream)',
+          fontFamily: 'var(--font-mono)',
+          color: 'var(--color-stone)',
+          padding: '2rem',
+          textAlign: 'center',
+        }}
+      >
+        <div>
+          <p style={{ margin: 0, fontSize: '1rem' }}>
+            This area is for customers only.
+          </p>
+          <p style={{ marginTop: '0.5rem', fontSize: '0.9rem' }}>
+            Switch to the business dashboard to manage your shop.
+          </p>
+        </div>
+      </main>,
+    )
+  }
 
   if (route === 'merchantTerms') {
     return view('up', <MerchantTerms onBack={closeDoc} />)

@@ -1,3 +1,6 @@
+import { useEffect, useState } from 'react'
+import { loadInvoice, invoiceHtml, type InvoiceData } from './invoice'
+
 type Variant = 'checking' | 'failed'
 
 type Props = {
@@ -8,6 +11,8 @@ type Props = {
   onPrimary?: () => void
   /** The only way off this screen while the shop is unapproved. */
   onSignOut: () => void
+  /** The signed-in merchant's uid — used to load the paid invoice. */
+  uid?: string | null
 }
 
 const COPY: Record<
@@ -102,8 +107,26 @@ export default function BusinessStatus({
   note,
   onPrimary,
   onSignOut,
+  uid,
 }: Props) {
   const copy = COPY[variant]
+  // The registration invoice exists once the annual fee has settled —
+  // the download button is offered whenever it can be loaded.
+  const [invoice, setInvoice] = useState<InvoiceData | null>(null)
+  useEffect(() => {
+    if (!uid) return
+    let closed = false
+    loadInvoice(uid)
+      .then((data) => {
+        if (!closed) setInvoice(data)
+      })
+      .catch(() => {
+        // A missing payment doc simply means no invoice yet.
+      })
+    return () => {
+      closed = true
+    }
+  }, [uid])
   const rows = [
     { icon: <CheckIcon />, chip: 'done', label: 'Shop details', state: 'Done' },
     { icon: <CheckIcon />, chip: 'done', label: 'Location & hours', state: 'Done' },
@@ -114,6 +137,18 @@ export default function BusinessStatus({
       state: copy.state,
     },
   ]
+
+  function downloadInvoice(): void {
+    if (!invoice) return
+    const html = invoiceHtml(invoice)
+    const blob = new Blob([html], { type: 'text/html' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `invoice-${invoice.payment.paymentId ?? 'shop'}.html`
+    link.click()
+    URL.revokeObjectURL(url)
+  }
 
   return (
     <main className="biz-page">
@@ -140,6 +175,17 @@ export default function BusinessStatus({
             </li>
           ))}
         </ul>
+
+        {invoice && uid ? (
+          <button
+            type="button"
+            className="btn-primary biz-btn"
+            onClick={downloadInvoice}
+          >
+            <FileIcon />
+            Download invoice
+          </button>
+        ) : null}
 
         {onPrimary && copy.cta ? (
           <button

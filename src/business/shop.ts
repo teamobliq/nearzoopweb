@@ -19,7 +19,7 @@ import {
   writeBatch,
   type Timestamp,
 } from 'firebase/firestore'
-import { db } from '../firebase'
+import { auth, db } from '../firebase'
 import { deleteImages } from './images'
 import { removeOfferFeed, syncOffer, syncShopFeed } from './feed'
 import { notifyOfferLive } from './follows'
@@ -874,9 +874,35 @@ export function watchAllShops(
   }
 }
 
+/** Tells the server to email + WhatsApp the merchant that their shop
+    was verified (best-effort; the server is idempotent). */
+async function notifyVerification(shopUid: string): Promise<void> {
+  try {
+    const user = auth.currentUser
+    if (!user) return
+    const token = await user.getIdToken()
+    const res = await fetch('/api/notify-verification', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ shopUid }),
+    })
+    if (!res.ok) {
+      const data = (await res.json().catch(() => null)) as { error?: string } | null
+      console.warn('verification notify failed', data?.error ?? res.status)
+    }
+  } catch (err) {
+    console.warn('verification notify failed', err)
+  }
+}
+
 /** Admin action: set a shop's verification verdict. `reviewNote` travels to
     the merchant's failed screen; verifying clears any stale note. Both
-    verdicts drop a notification into the shop's inbox in the same batch. */
+    verdicts drop a notification into the shop's inbox in the same batch.
+    Verifying also flips the merchant's account userType to 'business'
+    (the account row must allow it — see firestore.rules). */
 export async function setVerification(
   uid: string,
   verification: Exclude<Verification, 'pending'>,
@@ -888,6 +914,12 @@ export async function setVerification(
     { verification, reviewNote, updatedAt: serverTimestamp() },
     { merge: true },
   )
+  if (verification === 'verified') {
+    // The shop's verification is the moment the merchant becomes a
+    // business: flip the account's userType so the business
+    // dashboard unlocks and the customer tab locks.
+    batch.set(doc(db, 'users', uid), { userType: 'business' }, { merge: true })
+  }
   batch.set(doc(collection(db, 'shops', uid, 'notifications')), {
     kind: verification === 'verified' ? 'verified' : 'verification-failed',
     title:
@@ -906,6 +938,9 @@ export async function setVerification(
   // Mirror upkeep — the verdict decides whether the shop is public at all;
   // a failed or revoked shop takes every mirror down.
   void syncShopFeed(uid).catch((err) => console.warn('feed sync', err))
+  if (verification === 'verified') {
+    void notifyVerification(uid)
+  }
 }
 
 /** One row of the admin panel's offers feed: the owning shop's uid + offer. */

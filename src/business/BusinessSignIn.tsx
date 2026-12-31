@@ -21,6 +21,7 @@ import BusinessPhone from './BusinessPhone'
 import BusinessSetup from './BusinessSetup'
 import BusinessStatus from './BusinessStatus'
 import { syncOfferFeed } from './feed'
+import { useUserType } from './customer'
 import {
   feeExpired,
   fetchShop,
@@ -124,6 +125,10 @@ export default function BusinessSignIn({ onOpenDoc }: Props) {
   const [hasPaid, setHasPaid] = useState(false)
   const verifier = useRef<RecaptchaVerifier | null>(null)
   const bootedRef = useRef(false)
+  // The account's role — the business dashboard (step 'dash') is protected
+  // only for businesses.
+  const signedUid = auth.currentUser?.uid ?? null
+  const userType = useUserType(signedUid)
 
   /**
    * Routes a signed-in merchant: finished setup → dashboard; otherwise the
@@ -500,6 +505,21 @@ export default function BusinessSignIn({ onOpenDoc }: Props) {
         </main>
       )
     }
+    // The business dashboard is protected only for businesses: a 'user'
+    // can open the busdash registration portal but never this step.
+    if (userType !== 'business') {
+      return (
+        <main className="biz-page">
+          <div className="biz-shell">
+            <div className="biz-center">
+              <p className="biz-boot">
+                The business dashboard is only for business accounts.
+              </p>
+            </div>
+          </div>
+        </main>
+      )
+    }
     return (
       <BusinessDashboard
         uid={user.uid}
@@ -544,6 +564,7 @@ export default function BusinessSignIn({ onOpenDoc }: Props) {
       <BusinessStatus
         variant={step}
         note={watchedShop?.reviewNote ?? savedShop?.reviewNote}
+        uid={auth.currentUser?.uid ?? null}
         onPrimary={
           step === 'failed'
             ? () => {
