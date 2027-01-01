@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
-import { useDialogFocus } from '../hooks/useDialogFocus'
+import { useEffect, useState } from 'react'
 import { TableSkeleton } from '../components/Skeletons'
 import type { AdminOfferEntry, AdminShopEntry, OfferRecord } from '../business/shop'
 import { offerDiscountLabel } from '../business/shop'
@@ -50,6 +49,19 @@ export default function AdminOffers({ offers, shops, loading, onDecide, onDelete
     shops.map((entry) => [entry.uid, entry.shop.name || 'Unnamed shop']),
   )
 
+  // A clicked card opens the full offer screen (replaces the list).
+  if (openEntry) {
+    return (
+      <OfferDetailScreen
+        entry={openEntry}
+        shopName={names.get(openEntry.shopUid) ?? `${openEntry.shopUid.slice(0, 8)}…`}
+        onBack={() => setOpenKey('')}
+        onDecide={onDecide}
+        onDelete={onDelete}
+      />
+    )
+  }
+
   const q = query.trim().toLowerCase()
   const rows = offers
     .filter((entry) => {
@@ -96,18 +108,6 @@ export default function AdminOffers({ offers, shops, loading, onDecide, onDelete
             />
           ))}
         </ul>
-      )}
-      {openEntry && (
-        <OfferDialog
-          entry={openEntry}
-          shopName={
-            names.get(openEntry.shopUid) ??
-            `${openEntry.shopUid.slice(0, 8)}…`
-          }
-          onClose={() => setOpenKey('')}
-          onDecide={onDecide}
-          onDelete={onDelete}
-        />
       )}
     </>
   )
@@ -217,18 +217,18 @@ function OfferCard({
   )
 }
 
-/** The full review dialog: pitch, facts, photos, and the verdict actions
-    pinned to the footer. Backdrop click or Escape closes it. */
-function OfferDialog({
+/** Full offer screen: pitch, facts, photos, and the verdict actions
+    below. The back button returns to the card grid. */
+function OfferDetailScreen({
   entry,
   shopName,
-  onClose,
+  onBack,
   onDecide,
   onDelete,
 }: {
   entry: AdminOfferEntry
   shopName: string
-  onClose: () => void
+  onBack: () => void
   onDecide: Props['onDecide']
   onDelete: Props['onDelete']
 }) {
@@ -239,19 +239,13 @@ function OfferDialog({
   const photos = offer.photos ?? []
   const redeem = redeemLine(offer)
   const terms = termsLine(offer)
-  const dialogRef = useRef<HTMLDivElement>(null)
-  useDialogFocus(dialogRef)
 
   return (
-    <div className="admin-modal-backdrop" onClick={onClose}>
-      <div
-        ref={dialogRef}
-        className="admin-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Review ${offer.title || offer.id}`}
-        onClick={(event) => event.stopPropagation()}
-      >
+    <div className="admin-shopdetail">
+      <button type="button" className="admin-ghostbtn admin-detailback" onClick={onBack}>
+        ← All offers
+      </button>
+      <div className="admin-card admin-detailcard admin-offerscreen">
         <header className="admin-modalhead">
           <div>
             <h3 className="admin-modaltitle">{offer.title || offer.id}</h3>
@@ -259,19 +253,9 @@ function OfferDialog({
               {[offer.ref, when].filter(Boolean).join(' · ')}
             </span>
           </div>
-          <div className="admin-modalheadrow">
-            <span className={`admin-chip admin-chip-${status}`}>
-              {status}
-            </span>
-            <button
-              type="button"
-              className="admin-modalclose"
-              aria-label="Close"
-              onClick={onClose}
-            >
-              ×
-            </button>
-          </div>
+          <span className={`admin-chip admin-chip-${status}`}>
+            {status}
+          </span>
         </header>
 
         <div className="admin-modalbody">
@@ -346,7 +330,7 @@ function OfferDialog({
             onDecide={onDecide}
             onDelete={async (shopUid, offerId) => {
               await onDelete(shopUid, offerId)
-              onClose()
+              onBack()
             }}
           />
         </footer>

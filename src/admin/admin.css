@@ -1588,3 +1588,21 @@
 .admin-shopdetail .admin-fieldgrid {
   margin-bottom: 0.4rem;
 }
+
+/* Offer detail screen (full-page review view) */
+.admin-offerscreen .admin-offerthumb {
+  width: min(14rem, 100%);
+  height: auto;
+  aspect-ratio: 4 / 3;
+}
+
+.admin-offerscreen .admin-modalhead {
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.admin-offerscreen .admin-modalbody,
+.admin-offerscreen .admin-modalfoot {
+  padding-left: 0;
+  padding-right: 0;
+}
