@@ -151,7 +151,12 @@ async function sendWhatsApp({ invoice, to }) {
     console.warn('invoice: WHATSAPP_PHONE_NUMBER_ID / WHATSAPP_ACCESS_TOKEN not set — skipped')
     return { ok: false, error: 'whatsapp env not set' }
   }
-  const templateName = process.env.WHATSAPP_INVOICE_TEMPLATE_NAME
+  // Approved Utility template (WhatsApp Manager) — body params are
+  // [buyer, shop, invoiceNo, amount, status, paymentId, paidAt]; its
+  // URL button is static (/busdash) so no button parameter is needed.
+  // While approval is pending Meta rejects the template send and the
+  // free-text fallback below still runs.
+  const templateName = process.env.WHATSAPP_INVOICE_TEMPLATE_NAME || 'nearzoop_payment_receipt'
   if (templateName) {
     const amount = invoice.payment.amount != null
       ? `${invoice.payment.amount} ${invoice.payment.currency ?? ''}`.trimEnd()
