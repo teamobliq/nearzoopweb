@@ -18,7 +18,7 @@
   ],
   "crons": [
     {
-      "path": "/api/process-scheduled",
+      "path": "/api/broadcast",
       "schedule": "0 9 * * *"
     }
   ]

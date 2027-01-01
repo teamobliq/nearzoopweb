@@ -146,7 +146,7 @@ export default function AdminNotifications({ shops, offers }: Props) {
     (linkType !== 'offer' || (linkShopUid && linkOfferId))
 
   const loadHistory = useCallback(async () => {
-    const { status, data } = await api('/api/list-broadcasts')
+    const { status, data } = await api('/api/broadcast')
     if (status === 200 && Array.isArray(data?.campaigns)) setHistory(data.campaigns)
   }, [])
 
@@ -162,7 +162,7 @@ export default function AdminNotifications({ shops, offers }: Props) {
     }
     let alive = true
     const timer = setTimeout(async () => {
-      const { status, data } = await api('/api/send-broadcast', {
+      const { status, data } = await api('/api/broadcast', {
         method: 'POST',
         body: JSON.stringify({
           campaignId,
@@ -228,7 +228,7 @@ export default function AdminNotifications({ shops, offers }: Props) {
       } else if (scheduledAt && scheduledAt > Date.now()) {
         payload.scheduledAt = scheduledAt
       }
-      const { status, data } = await api('/api/send-broadcast', {
+      const { status, data } = await api('/api/broadcast', {
         method: 'POST',
         body: JSON.stringify(payload),
       })
