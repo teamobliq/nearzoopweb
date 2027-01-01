@@ -351,56 +351,75 @@ export default function AdminNotifications({ shops, offers, users }: Props) {
         >
           ← All notifications
         </button>
-        <p className="admin-stepcap" style={{ marginTop: '0.75rem' }}>
-          Step {step + 1} of 3 · {stepTitle}
-        </p>
+        <h2 className="nz-wiz-title">New notification</h2>
+        <div className="nz-wiz-progress" aria-hidden="true">
+          {[0, 1, 2].map((seg) => (
+            <span key={seg} className={`nz-wiz-seg${seg <= step ? ' is-done' : ''}`} />
+          ))}
+        </div>
+        <p className="nz-wiz-cap">Step {step + 1} of 3 · {stepTitle}</p>
 
         {step === 0 && (
-          <div className="admin-rejectbox" style={{ borderStyle: 'solid', marginTop: 0 }}>
-            <label className="admin-rejectlabel" htmlFor="nz-title">Title</label>
+          <div>
+            <label className="nz-wiz-label nz-wiz-field" htmlFor="nz-title">Title</label>
             <input
               id="nz-title"
-              className="admin-search"
+              className="nz-wiz-input"
               value={title}
               maxLength={80}
               placeholder="e.g. Festive sale is live"
               onChange={(e) => setTitle(e.target.value)}
             />
-            <label className="admin-rejectlabel" htmlFor="nz-body" style={{ marginTop: '1rem' }}>
-              Message
-            </label>
+            <label className="nz-wiz-label nz-wiz-field" htmlFor="nz-body">Message</label>
             <textarea
               id="nz-body"
-              className="admin-rejectinput"
+              className="nz-wiz-textarea"
               value={body}
               maxLength={200}
               rows={3}
               placeholder="What should customers see?"
               onChange={(e) => setBody(e.target.value)}
             />
+            <p className="nz-wiz-hint">This is what customers see in their inbox and as a push.</p>
           </div>
         )}
 
         {step === 1 && (
           <div>
-            <div className="admin-toolbar">
-              <select
-                className="admin-select"
-                value={segmentType}
-                aria-label="Send to"
-                onChange={(e) => setSegmentType(e.target.value as SegmentType)}
-              >
-                <option value="all-customers">All customers</option>
-                <option value="shop-followers">Followers of one shop</option>
-                <option value="category-engaged">People who claimed a coupon in a category</option>
-                <option value="explicit">Choose specific people</option>
-              </select>
+            <span className="nz-wiz-label nz-wiz-field" id="nz-sendto-label">Send to</span>
+            <div className="nz-wiz-choicelist" role="radiogroup" aria-labelledby="nz-sendto-label">
+              {([
+                { value: 'all-customers', name: 'All customers', sub: 'Everyone who signed up, except business accounts' },
+                { value: 'shop-followers', name: 'Followers of one shop', sub: 'Pick the shop below' },
+                { value: 'category-engaged', name: 'Claimed a coupon in a category', sub: 'Pick the category below' },
+                { value: 'explicit', name: 'Choose specific people', sub: 'Tick names from the full list' },
+              ] as Array<{ value: SegmentType; name: string; sub: string }>).map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={segmentType === opt.value}
+                  className={`nz-wiz-choice${segmentType === opt.value ? ' is-selected' : ''}`}
+                  onClick={() => setSegmentType(opt.value)}
+                >
+                  <span className="nz-wiz-radio" aria-hidden="true">
+                    {segmentType === opt.value && <span className="nz-wiz-dot" />}
+                  </span>
+                  <span>
+                    <span className="nz-wiz-choice-name">{opt.name}</span>
+                    <span className="nz-wiz-choice-sub">{opt.sub}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
 
-              {segmentType === 'shop-followers' && (
+            {segmentType === 'shop-followers' && (
+              <div className="nz-wiz-field">
+                <label className="nz-wiz-label" htmlFor="nz-seg-shop">Shop</label>
                 <select
-                  className="admin-select"
+                  id="nz-seg-shop"
+                  className="nz-wiz-input"
                   value={segShopUid}
-                  aria-label="Shop"
                   onChange={(e) => setSegShopUid(e.target.value)}
                 >
                   <option value="">Select a shop…</option>
@@ -408,13 +427,16 @@ export default function AdminNotifications({ shops, offers, users }: Props) {
                     <option key={sh.uid} value={sh.uid}>{sh.shop.name || sh.uid}</option>
                   ))}
                 </select>
-              )}
+              </div>
+            )}
 
-              {segmentType === 'category-engaged' && (
+            {segmentType === 'category-engaged' && (
+              <div className="nz-wiz-field">
+                <label className="nz-wiz-label" htmlFor="nz-seg-cat">Category</label>
                 <select
-                  className="admin-select"
+                  id="nz-seg-cat"
+                  className="nz-wiz-input"
                   value={segCategory}
-                  aria-label="Category"
                   onChange={(e) => setSegCategory(e.target.value)}
                 >
                   <option value="">Select a category…</option>
@@ -422,25 +444,22 @@ export default function AdminNotifications({ shops, offers, users }: Props) {
                     <option key={c} value={c}>{c}</option>
                   ))}
                 </select>
-              )}
-            </div>
+              </div>
+            )}
+
             {segmentType === 'explicit' && (
-              <div style={{ marginTop: '0.75rem' }}>
-                <p className="admin-cellsub" style={{ marginTop: 0 }}>
+              <div className="nz-wiz-field">
+                <p className="nz-wiz-hint" style={{ marginTop: 0 }}>
                   {selectedUids.length} of 100 selected · tap to pick
                 </p>
                 <input
-                  className="admin-search"
+                  className="nz-wiz-input"
                   value={userSearch}
                   placeholder="Search by name, email, phone…"
                   aria-label="Search users"
                   onChange={(e) => setUserSearch(e.target.value)}
                 />
-                <div
-                  role="group"
-                  aria-label="Users"
-                  style={{ maxHeight: '320px', overflowY: 'auto', marginTop: '0.5rem', border: '1px solid var(--color-line, #e5e0d5)', borderRadius: '12px' }}
-                >
+                <div className="nz-wiz-picker" role="group" aria-label="Users">
                   {filteredUsers.length === 0 && (
                     <p className="admin-empty" style={{ padding: '1rem' }}>No users match.</p>
                   )}
@@ -448,29 +467,27 @@ export default function AdminNotifications({ shops, offers, users }: Props) {
                     const checked = selectedUids.includes(u.uid)
                     const disabled = !checked && selectedUids.length >= 100
                     return (
-                      <label
+                      <button
                         key={u.uid}
-                        style={{
-                          display: 'flex', gap: '0.6rem', alignItems: 'center',
-                          padding: '0.55rem 0.75rem', cursor: disabled ? 'not-allowed' : 'pointer',
-                          borderBottom: '1px solid var(--color-line, #efe9dd)',
-                          opacity: disabled ? 0.5 : 1,
-                        }}
+                        type="button"
+                        aria-pressed={checked}
+                        disabled={disabled}
+                        className={`nz-wiz-person${checked ? ' is-on' : ''}${disabled ? ' is-off' : ''}`}
+                        onClick={() => toggleUser(u.uid)}
                       >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          disabled={disabled}
-                          onChange={() => toggleUser(u.uid)}
-                        />
+                        <span className="nz-wiz-check" aria-hidden="true">
+                          {checked && (
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round"><path d="m4.5 12.5 5 5 10-11" /></svg>
+                          )}
+                        </span>
                         <span style={{ flex: 1, minWidth: 0 }}>
-                          <strong style={{ display: 'block' }}>{u.name || u.email || u.mobile || u.uid.slice(0, 8)}</strong>
-                          <span className="admin-feedsub">
+                          <span className="nz-wiz-choice-name">{u.name || u.email || u.mobile || u.uid.slice(0, 8)}</span>
+                          <span className="nz-wiz-choice-sub">
                             {[u.email, u.mobile].filter(Boolean).join(' · ') || u.uid}
                             {u.userType === 'business' ? ' · business' : ''}
                           </span>
                         </span>
-                      </label>
+                      </button>
                     )
                   })}
                 </div>
@@ -486,9 +503,10 @@ export default function AdminNotifications({ shops, offers, users }: Props) {
                 )}
               </div>
             )}
+
             {previewError && <p className="admin-actionerror" role="alert">{previewError}</p>}
             {preview && (
-              <p className="admin-offernote" style={{ color: 'var(--color-ink)' }} role="status">
+              <p className="nz-wiz-hint" role="status">
                 Will reach about {preview.targeted} people
               </p>
             )}
@@ -661,17 +679,17 @@ export default function AdminNotifications({ shops, offers, users }: Props) {
           </div>
         )}
 
-        <div className="admin-actions" style={{ marginTop: '1.2rem' }}>
-          {step > 0 && (
-            <button
-              type="button"
-              className="admin-ghostbtn"
-              onClick={() => setStep(step - 1)}
-            >
-              Back
-            </button>
-          )}
-          {step < 2 && (
+        {step < 2 && (
+          <div className="nz-wiz-foot">
+            {step > 0 && (
+              <button
+                type="button"
+                className="admin-ghostbtn"
+                onClick={() => setStep(step - 1)}
+              >
+                Back
+              </button>
+            )}
             <button
               type="button"
               className="admin-btn admin-btn-verify"
@@ -680,8 +698,8 @@ export default function AdminNotifications({ shops, offers, users }: Props) {
             >
               Continue
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     </div>
   )
