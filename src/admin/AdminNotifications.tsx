@@ -95,6 +95,8 @@ export default function AdminNotifications({ shops, offers }: Props) {
   const [previewError, setPreviewError] = useState('')
   const [confirming, setConfirming] = useState(false)
   const [showAdvanced, setShowAdvanced] = useState(false)
+  const [mode, setMode] = useState<'list' | 'compose'>('list')
+  const [step, setStep] = useState(0)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
@@ -204,6 +206,9 @@ export default function AdminNotifications({ shops, offers }: Props) {
     setScheduledLocal('')
     setConfirming(false)
     setPreview(null)
+    setShowAdvanced(false)
+    setStep(0)
+    setMode('list')
   }
 
   async function send(test: boolean): Promise<void> {
@@ -259,261 +264,340 @@ export default function AdminNotifications({ shops, offers }: Props) {
     }
   }
 
-  return (
-    <div className="admin-reports">
-      <div className="admin-card admin-detailcard">
-        <div className="admin-rejectbox" style={{ borderStyle: 'solid', marginTop: 0 }}>
-          <label className="admin-rejectlabel" htmlFor="nz-title">
-            Title
-          </label>
-          <input
-            id="nz-title"
-            className="admin-search"
-            value={title}
-            maxLength={80}
-            placeholder="e.g. Festive sale is live"
-            onChange={(e) => setTitle(e.target.value)}
-          />
+  const audienceLabel =
+    segmentType === 'shop-followers' ? 'Followers of one shop'
+    : segmentType === 'category-engaged' ? 'People who claimed a coupon in a category'
+    : 'All customers'
 
-          <label className="admin-rejectlabel" htmlFor="nz-body" style={{ marginTop: '1rem' }}>
-            Message
-          </label>
-          <textarea
-            id="nz-body"
-            className="admin-rejectinput"
-            value={body}
-            maxLength={200}
-            rows={3}
-            placeholder="What should customers see?"
-            onChange={(e) => setBody(e.target.value)}
-          />
-        </div>
+  const stepTitle = ['What to say', 'Who should get it', 'Check & send'][step]
 
-        <h3 className="admin-sectitle">Send to</h3>
-        <div className="admin-toolbar">
-          <select
-            className="admin-select"
-            value={segmentType}
-            aria-label="Audience"
-            onChange={(e) => setSegmentType(e.target.value as SegmentType)}
-          >
-            <option value="all-customers">All customers</option>
-            <option value="shop-followers">Followers of one shop</option>
-            <option value="category-engaged">People who claimed a coupon in a category</option>
-          </select>
-
-          {segmentType === 'shop-followers' && (
-            <select
-              className="admin-select"
-              value={segShopUid}
-              aria-label="Shop"
-              onChange={(e) => setSegShopUid(e.target.value)}
-            >
-              <option value="">Select a shop…</option>
-              {shops.map((s) => (
-                <option key={s.uid} value={s.uid}>{s.shop.name || s.uid}</option>
-              ))}
-            </select>
-          )}
-
-          {segmentType === 'category-engaged' && (
-            <select
-              className="admin-select"
-              value={segCategory}
-              aria-label="Category"
-              onChange={(e) => setSegCategory(e.target.value)}
-            >
-              <option value="">Select a category…</option>
-              {categories.map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </select>
-          )}
-        </div>
-
-        {previewError && <p className="admin-actionerror" role="alert">{previewError}</p>}
-        {preview && (
-          <p className="admin-offernote" style={{ color: 'var(--color-ink)' }} role="status">
-            Will reach about {preview.targeted} people
+  if (mode === 'list') {
+    return (
+      <div className="admin-reports">
+        <div className="admin-card admin-detailcard">
+          <p className="admin-cellsub" style={{ marginTop: 0 }}>
+            Send a message to customers — it appears in their inbox and as a push.
           </p>
-        )}
-
-        <button
-          type="button"
-          className="admin-ghostbtn"
-          aria-expanded={showAdvanced}
-          onClick={() => setShowAdvanced((v) => !v)}
-          style={{ marginTop: '1rem' }}
-        >
-          {showAdvanced ? 'Hide advanced options' : 'Advanced options'}
-        </button>
-        {showAdvanced && (
-          <div className="admin-rejectbox" style={{ marginTop: '0.5rem' }}>
-            <label className="admin-rejectlabel" htmlFor="nz-campaign-name">Campaign name (for your records)</label>
-            <input
-              id="nz-campaign-name"
-              className="admin-search"
-              value={campaignName}
-              maxLength={80}
-              placeholder="e.g. March grocery fest"
-              onChange={(e) => setCampaignName(e.target.value)}
-            />
-            <label className="admin-rejectlabel" htmlFor="nz-category" style={{ marginTop: '1rem' }}>
-              Type (respects customers' notification settings)
-            </label>
-            <select
-              id="nz-category"
-              className="admin-select"
-              value={category}
-              onChange={(e) => setCategory(e.target.value as CategoryKey)}
-            >
-              {CATEGORIES.map((c) => (
-                <option key={c.key} value={c.key}>{c.label}</option>
-              ))}
-            </select>
-          <h3 className="admin-sectitle">Open when tapped</h3>
-        <div className="admin-toolbar">
-          <select
-            className="admin-select"
-            value={linkType}
-            aria-label="Deep link"
-            onChange={(e) => setLinkType(e.target.value as LinkType)}
-          >
-            <option value="none">Nothing (just show the message)</option>
-            <option value="offer">Shop offer</option>
-            <option value="fixed">Fixed screen</option>
-          </select>
-
-          {linkType === 'offer' && (
-            <>
-              <select
-                className="admin-select"
-                value={linkShopUid}
-                aria-label="Link shop"
-                onChange={(e) => {
-                  setLinkShopUid(e.target.value)
-                  setLinkOfferId('')
-                }}
-              >
-                <option value="">Select a shop…</option>
-                {shops.map((s) => (
-                  <option key={s.uid} value={s.uid}>{s.shop.name || s.uid}</option>
-                ))}
-              </select>
-              <select
-                className="admin-select"
-                value={linkOfferId}
-                aria-label="Link offer"
-                onChange={(e) => setLinkOfferId(e.target.value)}
-              >
-                <option value="">Select an offer…</option>
-                {linkOffers.map((o) => (
-                  <option key={o.offer.id} value={o.offer.id}>{o.offer.title || o.offer.id}</option>
-                ))}
-              </select>
-            </>
-          )}
-
-          {linkType === 'fixed' && (
-            <select
-              className="admin-select"
-              value={linkTarget}
-              aria-label="Fixed target"
-              onChange={(e) => setLinkTarget(e.target.value as typeof linkTarget)}
-            >
-              <option value="home">App home</option>
-              <option value="coupons">My coupons</option>
-              <option value="saved">Saved offers</option>
-            </select>
-          )}
-        </div>
-
-        <label className="admin-rejectlabel" htmlFor="nz-scheduled" style={{ marginTop: '1rem' }}>
-          Send later (optional)
-        </label>
-        <input
-          id="nz-scheduled"
-          type="datetime-local"
-          className="admin-select"
-          value={scheduledLocal}
-          onChange={(e) => setScheduledLocal(e.target.value)}
-        />
-
-          </div>
-        )}
-
-        {error && <p className="admin-actionerror" role="alert">{error}</p>}
-        {notice && <p className="admin-offernote" style={{ color: 'var(--color-green)' }} role="status">{notice}</p>}
-
-        <div className="admin-actions" style={{ marginTop: '1.2rem' }}>
           <button
             type="button"
-            className="admin-btn admin-btn-reject"
-            disabled={busy || !formValid}
-            onClick={() => void send(true)}
+            className="admin-btn admin-btn-verify"
+            onClick={() => {
+              setStep(0)
+              setMode('compose')
+            }}
           >
-            Send test to me
+            New notification
           </button>
-          {!confirming ? (
-            <button
-              type="button"
-              className="admin-btn admin-btn-verify"
-              disabled={busy || !formValid}
-              onClick={() => setConfirming(true)}
-            >
-              Send
-            </button>
+        </div>
+
+        <div>
+          <h3 className="admin-sectitle">Sent notifications</h3>
+          {history.length === 0 ? (
+            <div className="admin-card">
+              <p className="admin-empty">No notifications sent yet.</p>
+            </div>
           ) : (
-            <>
-              <span role="status">
-                Send to {preview ? preview.targeted : '…'} recipients?
-              </span>
-              <button
-                type="button"
-                className="admin-btn admin-btn-verify"
-                disabled={busy || !formValid}
-                onClick={() => void send(false)}
-              >
-                Confirm send
-              </button>
-              <button
-                type="button"
-                className="admin-ghostbtn"
-                disabled={busy}
-                onClick={() => setConfirming(false)}
-              >
-                Cancel
-              </button>
-            </>
+            <div className="admin-card">
+              {history.map((c) => (
+                <div key={c.campaignId} className="admin-feedrow">
+                  <div className="admin-feedmain">
+                    <strong>{c.title || c.campaignId}</strong>
+                    <span className="admin-feedsub">
+                      {c.sentAt ? new Date(c.sentAt).toLocaleString('en-IN') : ''}
+                      {c.counts ? ` · sent to ${c.counts.inboxWritten} people` : ''}
+                      {c.isTest ? ' · test' : ''}
+                    </span>
+                  </div>
+                  <span className={`admin-chip admin-chip-${c.status === 'sent' ? 'live' : c.status === 'scheduled' ? 'scheduled' : 'pending'}`}>
+                    {c.status}
+                  </span>
+                </div>
+              ))}
+            </div>
           )}
         </div>
       </div>
+    )
+  }
 
-      <div>
-        <h3 className="admin-sectitle">Sent notifications</h3>
-        {history.length === 0 ? (
-          <div className="admin-card">
-            <p className="admin-empty">No campaigns yet.</p>
-          </div>
-        ) : (
-          <div className="admin-card">
-            {history.map((c) => (
-              <div key={c.campaignId} className="admin-feedrow">
-                <div className="admin-feedmain">
-                  <strong>{c.title || c.campaignId}</strong>
-                  <span className="admin-feedsub">
-                    {c.sentAt ? new Date(c.sentAt).toLocaleString('en-IN') : ''}
-                    {c.counts ? ` · sent to ${c.counts.inboxWritten} people` : ''}
-                    {c.isTest ? ' · test' : ''}
-                  </span>
-                </div>
-                <span className={`admin-chip admin-chip-${c.status === 'sent' ? 'live' : c.status === 'scheduled' ? 'scheduled' : 'pending'}`}>
-                  {c.status}
-                </span>
-              </div>
-            ))}
+  return (
+    <div className="admin-reports">
+      <div className="admin-card admin-detailcard">
+        <button
+          type="button"
+          className="admin-ghostbtn"
+          onClick={resetCompose}
+        >
+          ← All notifications
+        </button>
+        <p className="admin-stepcap" style={{ marginTop: '0.75rem' }}>
+          Step {step + 1} of 3 · {stepTitle}
+        </p>
+
+        {step === 0 && (
+          <div className="admin-rejectbox" style={{ borderStyle: 'solid', marginTop: 0 }}>
+            <label className="admin-rejectlabel" htmlFor="nz-title">Title</label>
+            <input
+              id="nz-title"
+              className="admin-search"
+              value={title}
+              maxLength={80}
+              placeholder="e.g. Festive sale is live"
+              onChange={(e) => setTitle(e.target.value)}
+            />
+            <label className="admin-rejectlabel" htmlFor="nz-body" style={{ marginTop: '1rem' }}>
+              Message
+            </label>
+            <textarea
+              id="nz-body"
+              className="admin-rejectinput"
+              value={body}
+              maxLength={200}
+              rows={3}
+              placeholder="What should customers see?"
+              onChange={(e) => setBody(e.target.value)}
+            />
           </div>
         )}
+
+        {step === 1 && (
+          <div>
+            <div className="admin-toolbar">
+              <select
+                className="admin-select"
+                value={segmentType}
+                aria-label="Send to"
+                onChange={(e) => setSegmentType(e.target.value as SegmentType)}
+              >
+                <option value="all-customers">All customers</option>
+                <option value="shop-followers">Followers of one shop</option>
+                <option value="category-engaged">People who claimed a coupon in a category</option>
+              </select>
+
+              {segmentType === 'shop-followers' && (
+                <select
+                  className="admin-select"
+                  value={segShopUid}
+                  aria-label="Shop"
+                  onChange={(e) => setSegShopUid(e.target.value)}
+                >
+                  <option value="">Select a shop…</option>
+                  {shops.map((sh) => (
+                    <option key={sh.uid} value={sh.uid}>{sh.shop.name || sh.uid}</option>
+                  ))}
+                </select>
+              )}
+
+              {segmentType === 'category-engaged' && (
+                <select
+                  className="admin-select"
+                  value={segCategory}
+                  aria-label="Category"
+                  onChange={(e) => setSegCategory(e.target.value)}
+                >
+                  <option value="">Select a category…</option>
+                  {categories.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+              )}
+            </div>
+            {previewError && <p className="admin-actionerror" role="alert">{previewError}</p>}
+            {preview && (
+              <p className="admin-offernote" style={{ color: 'var(--color-ink)' }} role="status">
+                Will reach about {preview.targeted} people
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 2 && (
+          <div>
+            <div className="admin-rejectbox" style={{ borderStyle: 'solid', marginTop: 0 }}>
+              <strong>{title || 'Untitled'}</strong>
+              <p className="admin-cellsub" style={{ marginTop: '0.25rem' }}>{body}</p>
+              <p className="admin-cellsub">To: {audienceLabel}</p>
+              {preview && (
+                <p className="admin-offernote" style={{ color: 'var(--color-ink)' }} role="status">
+                  Will reach about {preview.targeted} people
+                </p>
+              )}
+              {previewError && <p className="admin-actionerror" role="alert">{previewError}</p>}
+            </div>
+
+            <button
+              type="button"
+              className="admin-ghostbtn"
+              aria-expanded={showAdvanced}
+              onClick={() => setShowAdvanced((v) => !v)}
+              style={{ marginTop: '1rem' }}
+            >
+              {showAdvanced ? 'Hide advanced options' : 'Advanced options'}
+            </button>
+            {showAdvanced && (
+              <div className="admin-rejectbox" style={{ marginTop: '0.5rem' }}>
+                <label className="admin-rejectlabel" htmlFor="nz-campaign-name">Campaign name (for your records)</label>
+                <input
+                  id="nz-campaign-name"
+                  className="admin-search"
+                  value={campaignName}
+                  maxLength={80}
+                  placeholder="e.g. March grocery fest"
+                  onChange={(e) => setCampaignName(e.target.value)}
+                />
+                <label className="admin-rejectlabel" htmlFor="nz-category" style={{ marginTop: '1rem' }}>
+                  Type (respects customers' notification settings)
+                </label>
+                <select
+                  id="nz-category"
+                  className="admin-select"
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value as CategoryKey)}
+                >
+                  {CATEGORIES.map((c) => (
+                    <option key={c.key} value={c.key}>{c.label}</option>
+                  ))}
+                </select>
+
+                <h3 className="admin-sectitle">Open when tapped</h3>
+                <div className="admin-toolbar">
+                  <select
+                    className="admin-select"
+                    value={linkType}
+                    aria-label="Deep link"
+                    onChange={(e) => setLinkType(e.target.value as LinkType)}
+                  >
+                    <option value="none">Nothing (just show the message)</option>
+                    <option value="offer">Shop offer</option>
+                    <option value="fixed">Fixed screen</option>
+                  </select>
+
+                  {linkType === 'offer' && (
+                    <>
+                      <select
+                        className="admin-select"
+                        value={linkShopUid}
+                        aria-label="Link shop"
+                        onChange={(e) => {
+                          setLinkShopUid(e.target.value)
+                          setLinkOfferId('')
+                        }}
+                      >
+                        <option value="">Select a shop…</option>
+                        {shops.map((sh) => (
+                          <option key={sh.uid} value={sh.uid}>{sh.shop.name || sh.uid}</option>
+                        ))}
+                      </select>
+                      <select
+                        className="admin-select"
+                        value={linkOfferId}
+                        aria-label="Link offer"
+                        onChange={(e) => setLinkOfferId(e.target.value)}
+                      >
+                        <option value="">Select an offer…</option>
+                        {linkOffers.map((o) => (
+                          <option key={o.offer.id} value={o.offer.id}>{o.offer.title || o.offer.id}</option>
+                        ))}
+                      </select>
+                    </>
+                  )}
+
+                  {linkType === 'fixed' && (
+                    <select
+                      className="admin-select"
+                      value={linkTarget}
+                      aria-label="Fixed target"
+                      onChange={(e) => setLinkTarget(e.target.value as typeof linkTarget)}
+                    >
+                      <option value="home">App home</option>
+                      <option value="coupons">My coupons</option>
+                      <option value="saved">Saved offers</option>
+                    </select>
+                  )}
+                </div>
+
+                <label className="admin-rejectlabel" htmlFor="nz-scheduled" style={{ marginTop: '1rem' }}>
+                  Send later (optional)
+                </label>
+                <input
+                  id="nz-scheduled"
+                  type="datetime-local"
+                  className="admin-select"
+                  value={scheduledLocal}
+                  onChange={(e) => setScheduledLocal(e.target.value)}
+                />
+              </div>
+            )}
+
+            {error && <p className="admin-actionerror" role="alert">{error}</p>}
+            {notice && <p className="admin-offernote" style={{ color: 'var(--color-green)' }} role="status">{notice}</p>}
+
+            <div className="admin-actions" style={{ marginTop: '1.2rem' }}>
+              <button
+                type="button"
+                className="admin-btn admin-btn-reject"
+                disabled={busy || !formValid}
+                onClick={() => void send(true)}
+              >
+                Send test to me
+              </button>
+              {!confirming ? (
+                <button
+                  type="button"
+                  className="admin-btn admin-btn-verify"
+                  disabled={busy || !formValid}
+                  onClick={() => setConfirming(true)}
+                >
+                  Send
+                </button>
+              ) : (
+                <>
+                  <span role="status">
+                    Send to {preview ? preview.targeted : '…'} people?
+                  </span>
+                  <button
+                    type="button"
+                    className="admin-btn admin-btn-verify"
+                    disabled={busy || !formValid}
+                    onClick={() => void send(false)}
+                  >
+                    Confirm send
+                  </button>
+                  <button
+                    type="button"
+                    className="admin-ghostbtn"
+                    disabled={busy}
+                    onClick={() => setConfirming(false)}
+                  >
+                    Cancel
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
+
+        <div className="admin-actions" style={{ marginTop: '1.2rem' }}>
+          {step > 0 && (
+            <button
+              type="button"
+              className="admin-ghostbtn"
+              onClick={() => setStep(step - 1)}
+            >
+              Back
+            </button>
+          )}
+          {step < 2 && (
+            <button
+              type="button"
+              className="admin-btn admin-btn-verify"
+              disabled={!formValid || (step === 0 && !(title.trim() && body.trim())) || (step === 1 && !segmentReady)}
+              onClick={() => setStep(step + 1)}
+            >
+              Continue
+            </button>
+          )}
+        </div>
       </div>
     </div>
   )
