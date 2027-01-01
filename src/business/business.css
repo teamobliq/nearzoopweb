@@ -5499,3 +5499,39 @@ button.biz-report {
   padding: 0.7rem 1.6rem;
   font-size: 1rem;
 }
+
+/* --- Mobile flatten pass (busdash portal) ------------------------------ */
+@media (max-width: 719px) {
+  /* Paired date/discount rows become stacked. */
+  .biz-duo,
+  .biz-duo-deal {
+    grid-template-columns: 1fr;
+  }
+
+  /* Detail top row wraps instead of overflowing. */
+  .biz-detail-toprow {
+    flex-wrap: wrap;
+  }
+
+  /* Summary rows stack (Edit pushes below the value). */
+  .biz-sumrow {
+    flex-wrap: wrap;
+  }
+
+  .biz-sumedit {
+    margin-left: auto;
+  }
+
+  /* Report choice list already stacks; fine. */
+
+  /* Hour cards stack on phones. */
+  .biz-hourcard {
+    grid-template-columns: 1fr;
+    padding: 0.35rem 1.1rem;
+  }
+  .biz-hourrow + .biz-hourrow {
+    border-top: 1.5px solid var(--color-hairline);
+    border-left: none;
+    padding-left: 0;
+  }
+}
