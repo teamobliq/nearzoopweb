@@ -18,6 +18,14 @@ import { Resend } from 'resend'
     merchant's account. Every payment detail is carried: payment id,
     order id, amount, currency, status, channel and paid-at — plus the
     shop and buyer details. */
+/** Payments store the Razorpay amount in paise (100 = ₹1). The invoice
+    carries major units so every surface prints rupees, not paise. */
+function toMajor(amount, currency) {
+  if (amount == null) return null
+  if (currency === 'INR') return Number((amount / 100).toFixed(2))
+  return amount
+}
+
 export function buildInvoice({ shop, payment, user, shopUid }) {
   const paymentId = payment?.paymentId ?? shop?.paymentId ?? null
   return {
@@ -26,7 +34,7 @@ export function buildInvoice({ shop, payment, user, shopUid }) {
     seller: 'NearZoop',
     plan: {
       name: 'Annual listing plan',
-      feeAmount: payment?.amount ?? null,
+      feeAmount: toMajor(payment?.amount, payment?.currency),
       feeCurrency: payment?.currency ?? null,
       validUntil: shop?.feeExpiresAt ?? null,
     },
@@ -41,7 +49,7 @@ export function buildInvoice({ shop, payment, user, shopUid }) {
     payment: {
       paymentId,
       orderId: payment?.orderId ?? null,
-      amount: payment?.amount ?? null,
+      amount: toMajor(payment?.amount, payment?.currency),
       currency: payment?.currency ?? null,
       status: payment?.status ?? 'captured',
       via: payment?.via ?? null,

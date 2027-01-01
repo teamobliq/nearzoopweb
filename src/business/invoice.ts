@@ -70,6 +70,13 @@ type InvoiceSource = {
     the merchant's account. Every payment detail is carried: payment
     id, order id, amount, currency, status, channel, paid-at — plus
     the shop and buyer details. */
+/** Payments store the Razorpay amount in paise (100 = ₹1) — invoices
+    carry major units (rupees) so displays never show paise as INR. */
+function toMajor(amount: number | null | undefined, currency: string | null | undefined): number | null {
+  if (amount == null) return null
+  return currency === 'INR' ? Number((amount / 100).toFixed(2)) : amount
+}
+
 export function buildInvoice({ shop, payment, user, shopUid }: InvoiceSource): InvoiceData {
   const sourceShop = shop ?? null
   const sourcePayment = payment ?? null
@@ -80,7 +87,7 @@ export function buildInvoice({ shop, payment, user, shopUid }: InvoiceSource): I
     seller: 'NearZoop',
     plan: {
       name: 'Annual listing plan',
-      feeAmount: sourcePayment?.amount ?? null,
+      feeAmount: toMajor(sourcePayment?.amount, sourcePayment?.currency),
       feeCurrency: sourcePayment?.currency ?? null,
       validUntil: sourceShop?.feeExpiresAt ?? null,
     },
@@ -95,7 +102,7 @@ export function buildInvoice({ shop, payment, user, shopUid }: InvoiceSource): I
     payment: {
       paymentId,
       orderId: sourcePayment?.orderId ?? null,
-      amount: sourcePayment?.amount ?? null,
+      amount: toMajor(sourcePayment?.amount, sourcePayment?.currency),
       currency: sourcePayment?.currency ?? null,
       status: sourcePayment?.status ?? 'captured',
       via: sourcePayment?.via ?? null,
