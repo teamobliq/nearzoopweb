@@ -21,10 +21,10 @@ type LinkType = 'none' | 'offer' | 'fixed'
 const CATEGORIES: Array<{ key: CategoryKey; label: string }> = [
   { key: 'nearby', label: 'New offers nearby' },
   { key: 'saved-ending', label: 'Saved offer ending soon' },
-  { key: 'followed-shops', label: 'Followed shop updates' },
+  { key: 'followed-shops', label: 'Followed shops' },
   { key: 'coupon-reminders', label: 'Coupon reminders' },
   { key: 'report-updates', label: 'Report & support updates' },
-  { key: 'broadcast', label: 'General broadcast (master switch only)' },
+  { key: 'broadcast', label: 'General announcement' },
 ]
 
 type Counts = {
@@ -94,6 +94,7 @@ export default function AdminNotifications({ shops, offers }: Props) {
   const [preview, setPreview] = useState<Counts | null>(null)
   const [previewError, setPreviewError] = useState('')
   const [confirming, setConfirming] = useState(false)
+  const [showAdvanced, setShowAdvanced] = useState(false)
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
@@ -262,30 +263,20 @@ export default function AdminNotifications({ shops, offers }: Props) {
     <div className="admin-reports">
       <div className="admin-card admin-detailcard">
         <div className="admin-rejectbox" style={{ borderStyle: 'solid', marginTop: 0 }}>
-          <label className="admin-rejectlabel" htmlFor="nz-campaign-name">Campaign name (internal)</label>
-          <input
-            id="nz-campaign-name"
-            className="admin-search"
-            value={campaignName}
-            maxLength={80}
-            placeholder="e.g. March grocery fest"
-            onChange={(e) => setCampaignName(e.target.value)}
-          />
-
-          <label className="admin-rejectlabel" htmlFor="nz-title" style={{ marginTop: '1rem' }}>
-            Title ({title.length}/80)
+          <label className="admin-rejectlabel" htmlFor="nz-title">
+            Title
           </label>
           <input
             id="nz-title"
             className="admin-search"
             value={title}
             maxLength={80}
-            placeholder="Notification title"
+            placeholder="e.g. Festive sale is live"
             onChange={(e) => setTitle(e.target.value)}
           />
 
           <label className="admin-rejectlabel" htmlFor="nz-body" style={{ marginTop: '1rem' }}>
-            Body ({body.length}/200)
+            Message
           </label>
           <textarea
             id="nz-body"
@@ -293,26 +284,12 @@ export default function AdminNotifications({ shops, offers }: Props) {
             value={body}
             maxLength={200}
             rows={3}
-            placeholder="Message shown in the inbox and push."
+            placeholder="What should customers see?"
             onChange={(e) => setBody(e.target.value)}
           />
-
-          <label className="admin-rejectlabel" htmlFor="nz-category" style={{ marginTop: '1rem' }}>
-            Category (user preference gate)
-          </label>
-          <select
-            id="nz-category"
-            className="admin-select"
-            value={category}
-            onChange={(e) => setCategory(e.target.value as CategoryKey)}
-          >
-            {CATEGORIES.map((c) => (
-              <option key={c.key} value={c.key}>{c.label}</option>
-            ))}
-          </select>
         </div>
 
-        <h3 className="admin-sectitle">Audience</h3>
+        <h3 className="admin-sectitle">Send to</h3>
         <div className="admin-toolbar">
           <select
             className="admin-select"
@@ -321,9 +298,8 @@ export default function AdminNotifications({ shops, offers }: Props) {
             onChange={(e) => setSegmentType(e.target.value as SegmentType)}
           >
             <option value="all-customers">All customers</option>
-            <option value="shop-followers">Followers of a shop</option>
-            <option value="category-engaged">Claimed in a category</option>
-            <option value="explicit">Explicit UID list (testing/support)</option>
+            <option value="shop-followers">Followers of one shop</option>
+            <option value="category-engaged">People who claimed a coupon in a category</option>
           </select>
 
           {segmentType === 'shop-followers' && (
@@ -355,36 +331,47 @@ export default function AdminNotifications({ shops, offers }: Props) {
           )}
         </div>
 
-        {segmentType === 'explicit' && (
-          <>
-            <label className="admin-rejectlabel" htmlFor="nz-uids">
-              UIDs (one per line or comma-separated, max 100)
-            </label>
-            <textarea
-              id="nz-uids"
-              className="admin-rejectinput"
-              value={explicitUids}
-              rows={4}
-              placeholder="uid-1&#10;uid-2"
-              onChange={(e) => setExplicitUids(e.target.value)}
-            />
-          </>
-        )}
-        <p className="admin-cellsub">
-          “All customers” excludes business accounts and shop owners. Category = users who
-          claimed a coupon from a shop in that category. Location targeting is not available
-          server-side yet.
-        </p>
-
         {previewError && <p className="admin-actionerror" role="alert">{previewError}</p>}
         {preview && (
           <p className="admin-offernote" style={{ color: 'var(--color-ink)' }} role="status">
-            {preview.targeted} recipients · {preview.skippedByPrefs} skipped by preferences ·{' '}
-            {preview.deferred} push deferred (quiet hours)
+            Will reach about {preview.targeted} people
           </p>
         )}
 
-        <h3 className="admin-sectitle">Deep link (optional)</h3>
+        <button
+          type="button"
+          className="admin-ghostbtn"
+          aria-expanded={showAdvanced}
+          onClick={() => setShowAdvanced((v) => !v)}
+          style={{ marginTop: '1rem' }}
+        >
+          {showAdvanced ? 'Hide advanced options' : 'Advanced options'}
+        </button>
+        {showAdvanced && (
+          <div className="admin-rejectbox" style={{ marginTop: '0.5rem' }}>
+            <label className="admin-rejectlabel" htmlFor="nz-campaign-name">Campaign name (for your records)</label>
+            <input
+              id="nz-campaign-name"
+              className="admin-search"
+              value={campaignName}
+              maxLength={80}
+              placeholder="e.g. March grocery fest"
+              onChange={(e) => setCampaignName(e.target.value)}
+            />
+            <label className="admin-rejectlabel" htmlFor="nz-category" style={{ marginTop: '1rem' }}>
+              Type (respects customers' notification settings)
+            </label>
+            <select
+              id="nz-category"
+              className="admin-select"
+              value={category}
+              onChange={(e) => setCategory(e.target.value as CategoryKey)}
+            >
+              {CATEGORIES.map((c) => (
+                <option key={c.key} value={c.key}>{c.label}</option>
+              ))}
+            </select>
+          <h3 className="admin-sectitle">Open when tapped</h3>
         <div className="admin-toolbar">
           <select
             className="admin-select"
@@ -392,7 +379,7 @@ export default function AdminNotifications({ shops, offers }: Props) {
             aria-label="Deep link"
             onChange={(e) => setLinkType(e.target.value as LinkType)}
           >
-            <option value="none">None — inbox only</option>
+            <option value="none">Nothing (just show the message)</option>
             <option value="offer">Shop offer</option>
             <option value="fixed">Fixed screen</option>
           </select>
@@ -442,7 +429,7 @@ export default function AdminNotifications({ shops, offers }: Props) {
         </div>
 
         <label className="admin-rejectlabel" htmlFor="nz-scheduled" style={{ marginTop: '1rem' }}>
-          Schedule (optional, Asia/Kolkata)
+          Send later (optional)
         </label>
         <input
           id="nz-scheduled"
@@ -451,6 +438,9 @@ export default function AdminNotifications({ shops, offers }: Props) {
           value={scheduledLocal}
           onChange={(e) => setScheduledLocal(e.target.value)}
         />
+
+          </div>
+        )}
 
         {error && <p className="admin-actionerror" role="alert">{error}</p>}
         {notice && <p className="admin-offernote" style={{ color: 'var(--color-green)' }} role="status">{notice}</p>}
@@ -471,7 +461,7 @@ export default function AdminNotifications({ shops, offers }: Props) {
               disabled={busy || !formValid}
               onClick={() => setConfirming(true)}
             >
-              Send broadcast…
+              Send
             </button>
           ) : (
             <>
@@ -500,7 +490,7 @@ export default function AdminNotifications({ shops, offers }: Props) {
       </div>
 
       <div>
-        <h3 className="admin-sectitle">Campaign history</h3>
+        <h3 className="admin-sectitle">Sent notifications</h3>
         {history.length === 0 ? (
           <div className="admin-card">
             <p className="admin-empty">No campaigns yet.</p>
@@ -512,18 +502,10 @@ export default function AdminNotifications({ shops, offers }: Props) {
                 <div className="admin-feedmain">
                   <strong>{c.title || c.campaignId}</strong>
                   <span className="admin-feedsub">
-                    {c.campaignName ? `${c.campaignName} · ` : ''}
-                    {c.category} · {c.status}
-                    {c.isTest ? ' · test' : ''} · by {c.sentBy}
-                    {c.sentAt ? ` · ${new Date(c.sentAt).toLocaleString('en-IN')}` : ''}
+                    {c.sentAt ? new Date(c.sentAt).toLocaleString('en-IN') : ''}
+                    {c.counts ? ` · sent to ${c.counts.inboxWritten} people` : ''}
+                    {c.isTest ? ' · test' : ''}
                   </span>
-                  {c.counts && (
-                    <span className="admin-feedsub">
-                      targeted {c.counts.targeted} · skipped {c.counts.skippedByPrefs} · inbox{' '}
-                      {c.counts.inboxWritten} · push {c.counts.pushSent}/{c.counts.pushFailed} ·
-                      deferred {c.counts.deferred} · pruned {c.counts.tokensPruned}
-                    </span>
-                  )}
                 </div>
                 <span className={`admin-chip admin-chip-${c.status === 'sent' ? 'live' : c.status === 'scheduled' ? 'scheduled' : 'pending'}`}>
                   {c.status}
