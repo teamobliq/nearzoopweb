@@ -194,6 +194,325 @@
   border-bottom-color: var(--color-orange);
 }
 
+/* --- Shell: sidebar + main (reconstructed panel frame) ---------------------- */
+
+.admin-page-wide {
+  padding: 0;
+  display: block;
+}
+
+.admin-shell {
+  display: grid;
+  grid-template-columns: 17rem minmax(0, 1fr);
+  min-height: 100dvh;
+  align-items: start;
+}
+
+.admin-sidebar {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  gap: 1.4rem;
+  padding: 1.4rem 1.1rem 1.2rem;
+  background-color: var(--color-ink);
+  color: var(--color-paper);
+  overflow-y: auto;
+}
+
+.admin-sidebrand {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0 0.3rem;
+}
+
+.admin-sidetile {
+  display: grid;
+  place-items: center;
+  width: 2.6rem;
+  aspect-ratio: 1;
+  flex: none;
+  background-color: var(--color-orange);
+  border: 2.5px solid var(--color-paper);
+  border-radius: 0.8rem;
+  box-shadow: 3px 3px 0 0 rgba(251, 246, 236, 0.35);
+  font-weight: 900;
+  font-size: 0.95rem;
+  letter-spacing: 0.04em;
+  rotate: -3deg;
+}
+
+.admin-sidebrandtext {
+  display: grid;
+  line-height: 1.15;
+}
+
+.admin-sidebrandtext strong {
+  font-size: 1.12rem;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+}
+
+.admin-sidebrandtext em {
+  font-family: var(--font-mono);
+  font-style: normal;
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--color-yellow);
+}
+
+.admin-sidenav {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.admin-sidenavitem {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  width: 100%;
+  font: inherit;
+  font-weight: 800;
+  font-size: 0.98rem;
+  text-align: left;
+  color: #cfc6b8;
+  background: none;
+  border: 2px solid transparent;
+  border-radius: 0.85rem;
+  padding: 0.65rem 0.8rem;
+  cursor: pointer;
+}
+
+.admin-sidenavitem:hover {
+  color: var(--color-paper);
+  background-color: rgba(251, 246, 236, 0.08);
+}
+
+.admin-sidenavitem.is-active {
+  color: var(--color-ink);
+  background-color: var(--color-paper);
+  border-color: var(--color-paper);
+  box-shadow: 3px 4px 0 0 rgba(251, 75, 50, 0.9);
+}
+
+.admin-sidenavicon {
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.admin-sidenavicon svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.admin-sidebadge {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+  padding: 0.28rem 0.5rem;
+  border-radius: 999px;
+  background-color: var(--color-orange);
+  color: #ffffff;
+}
+
+.admin-sidenavitem:not(.is-active) .admin-sidebadge {
+  background-color: rgba(251, 246, 236, 0.16);
+  color: var(--color-paper);
+}
+
+.admin-sideexports {
+  display: grid;
+  gap: 0.4rem;
+  margin-top: auto;
+  padding-top: 1.1rem;
+  border-top: 2px solid rgba(251, 246, 236, 0.18);
+}
+
+.admin-sidegroup {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: #a99e8a;
+  padding: 0 0.3rem 0.15rem;
+}
+
+.admin-sidetool {
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.88rem;
+  text-align: left;
+  color: var(--color-paper);
+  background: none;
+  border: 2px solid rgba(251, 246, 236, 0.25);
+  border-radius: 0.7rem;
+  padding: 0.45rem 0.75rem;
+  cursor: pointer;
+}
+
+.admin-sidetool:hover {
+  border-color: var(--color-yellow);
+  color: var(--color-yellow);
+}
+
+.admin-sideaccount {
+  display: grid;
+  gap: 0.55rem;
+  padding-top: 1.1rem;
+  border-top: 2px solid rgba(251, 246, 236, 0.18);
+}
+
+.admin-sideemail {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: #cfc6b8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 0.3rem;
+}
+
+.admin-sideaccountrow {
+  display: flex;
+  gap: 0.45rem;
+}
+
+.admin-sideaccountrow .admin-sidetool {
+  flex: 1;
+  text-align: center;
+}
+
+.admin-sideout {
+  flex: 1;
+  font: inherit;
+  font-weight: 800;
+  font-size: 0.88rem;
+  color: #ffffff;
+  background-color: var(--color-red);
+  border: 2px solid var(--color-red);
+  border-radius: 0.7rem;
+  padding: 0.45rem 0.75rem;
+  cursor: pointer;
+}
+
+.admin-sideout:hover {
+  background-color: transparent;
+  color: #ffb3ab;
+}
+
+.admin-main {
+  min-width: 0;
+  padding: 1.5rem 1.6rem 3rem;
+}
+
+.admin-main > * {
+  max-width: 72rem;
+}
+
+.admin-contentbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.4rem;
+}
+
+.admin-contenttitle {
+  margin: 0;
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}
+
+.admin-contentsub {
+  margin: 0.25rem 0 0;
+  color: var(--color-stone);
+  font-size: 0.98rem;
+}
+
+.admin-livepill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--color-green);
+  background-color: #dff3e7;
+  border: 2px solid var(--color-ink);
+  border-radius: 999px;
+  padding: 0.35rem 0.7rem;
+}
+
+.admin-livedot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background-color: var(--color-green);
+}
+
+@media (max-width: 880px) {
+  .admin-shell {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-sidebar {
+    position: static;
+    height: auto;
+    gap: 0.9rem;
+    padding: 1rem;
+  }
+
+  .admin-sidenav {
+    display: flex;
+    overflow-x: auto;
+    padding-bottom: 0.3rem;
+  }
+
+  .admin-sidenavitem {
+    width: auto;
+    flex: none;
+    white-space: nowrap;
+  }
+
+  .admin-sidebadge {
+    margin-left: 0.2rem;
+  }
+
+  .admin-sideexports,
+  .admin-sideaccount {
+    margin-top: 0;
+    padding-top: 0.8rem;
+  }
+
+  .admin-sideexports {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .admin-sidegroup {
+    grid-column: 1 / -1;
+  }
+
+  .admin-sideexports .admin-sidetool {
+    text-align: center;
+  }
+
+  .admin-main {
+    padding: 1.2rem 1rem 2.5rem;
+  }
+}
+
 /* --- Stat cards ------------------------------------------------------------ */
 
 .admin-statgrid {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   GoogleAuthProvider,
   onAuthStateChanged,
@@ -107,6 +107,32 @@ const TAB_LABEL: Record<Tab, string> = {
 }
 
 const TABS = Object.keys(TAB_LABEL) as Tab[]
+
+const TAB_ICON: Record<Tab, ReactNode> = {
+  overview: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1.5" /><rect x="14" y="3" width="7" height="5" rx="1.5" /><rect x="14" y="12" width="7" height="9" rx="1.5" /><rect x="3" y="16" width="7" height="5" rx="1.5" /></svg>
+  ),
+  shops: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7 5.5 3h13L20 7" /><path d="M4 7h16v2a2.5 2.5 0 0 1-5 0 2.5 2.5 0 0 1-6 0 2.5 2.5 0 0 1-5 0Z" /><path d="M5.5 11.5V21h13v-9.5" /></svg>
+  ),
+  offers: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12.6 2.9 21 11.3a2 2 0 0 1 0 2.8l-7.3 7.3a2 2 0 0 1-2.8 0L2.6 13a2 2 0 0 1 0-2.8L9.9 2.9a2 2 0 0 1 2.7 0Z" /><circle cx="7.5" cy="7.5" r="1" fill="currentColor" /></svg>
+  ),
+  reports: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 21V4" /><path d="M5 4h13l-2.5 4L18 12H5" /></svg>
+  ),
+  users: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5" /><path d="M3 20c.8-3.2 3.2-5 6-5s5.2 1.8 6 5" /><path d="M16 5.2a3.5 3.5 0 0 1 0 6.3M17.5 15.3c2 .7 3.3 2.3 3.8 4.7" /></svg>
+  ),
+}
+
+const TAB_SUBTITLE: Record<Tab, string> = {
+  overview: 'Live totals, fee revenue and the latest shop activity.',
+  shops: 'Every merchant — verify, pause or export the roster.',
+  offers: 'Submitted offers awaiting a verdict, and everything live.',
+  reports: 'Customer reports and redemption disputes to resolve.',
+  users: 'Every signed-in account on NearZoop.',
+}
 
 function tabFromUrl(): Tab {
   const raw = new URLSearchParams(window.location.search).get('tab')
@@ -398,44 +424,78 @@ export default function AdminPanel() {
 
   // ---- Panel ---------------------------------------------------------------
   const myEmail = auth.currentUser?.email ?? ''
+  const badges: Partial<Record<Tab, number>> = {
+    shops: (shops ?? []).filter(
+      (e) => e.shop.setupDone && (e.shop.verification ?? 'pending') === 'pending',
+    ).length,
+    offers: (offers ?? []).filter((e) => (e.offer.status ?? 'draft') === 'review').length,
+    reports:
+      (reports ?? []).filter((r) => r.report.status === 'open').length +
+      (redemptions ?? []).filter((r) => r.status === 'open').length,
+    users: users?.length ?? 0,
+  }
 
   return (
     <main className="admin-page admin-page-wide">
-      <div className="admin-frame">
-        <header className="admin-topbar">
-          <h1 className="admin-brand">
-            NearZoop <em>Admin</em>
-          </h1>
-          <span className="admin-topmeta">{myEmail}</span>
-          <div className="admin-topactions">
-            <button type="button" className="admin-toptool" onClick={() => setRefreshNonce((n) => n + 1)}>Refresh</button>
-            <button type="button" className="admin-toptool" onClick={exportShops}>Shops CSV</button>
-            <button type="button" className="admin-toptool" onClick={exportOffers}>Offers CSV</button>
-            <button type="button" className="admin-toptool" onClick={exportReports}>Reports CSV</button>
-            <button
-              type="button"
-              className="admin-topout"
-              onClick={() => void leave()}
-            >
-              Sign out
-            </button>
+      <div className="admin-shell">
+        <aside className="admin-sidebar">
+          <div className="admin-sidebrand">
+            <span className="admin-sidetile" aria-hidden="true">NZ</span>
+            <span className="admin-sidebrandtext">
+              <strong>NearZoop</strong>
+              <em>Admin console</em>
+            </span>
           </div>
-        </header>
 
-        <nav className="admin-tabs" aria-label="Admin sections">
-          {TABS.map((key) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={tab === key}
-              className={`admin-tab${tab === key ? ' is-active' : ''}`}
-              onClick={() => selectTab(key)}
-            >
-              {TAB_LABEL[key]}
-            </button>
-          ))}
-        </nav>
+          <nav className="admin-sidenav" aria-label="Admin sections">
+            {TABS.map((key) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={tab === key}
+                className={`admin-sidenavitem${tab === key ? ' is-active' : ''}`}
+                onClick={() => selectTab(key)}
+              >
+                <span className="admin-sidenavicon" aria-hidden="true">{TAB_ICON[key]}</span>
+                {TAB_LABEL[key]}
+                {badges[key] ? (
+                  <span className="admin-sidebadge">{badges[key]}</span>
+                ) : null}
+              </button>
+            ))}
+          </nav>
+
+          <div className="admin-sideexports">
+            <span className="admin-sidegroup">Export</span>
+            <button type="button" className="admin-sidetool" onClick={exportShops}>Shops CSV</button>
+            <button type="button" className="admin-sidetool" onClick={exportOffers}>Offers CSV</button>
+            <button type="button" className="admin-sidetool" onClick={exportReports}>Reports CSV</button>
+          </div>
+
+          <div className="admin-sideaccount">
+            <span className="admin-sideemail" title={myEmail}>{myEmail}</span>
+            <div className="admin-sideaccountrow">
+              <button type="button" className="admin-sidetool" onClick={() => setRefreshNonce((n) => n + 1)}>Refresh</button>
+              <button
+                type="button"
+                className="admin-sideout"
+                onClick={() => void leave()}
+              >
+                Sign out
+              </button>
+            </div>
+          </div>
+        </aside>
+
+        <div className="admin-main">
+          <header className="admin-contentbar">
+            <div>
+              <h1 className="admin-contenttitle">{TAB_LABEL[tab]}</h1>
+              <p className="admin-contentsub">{TAB_SUBTITLE[tab]}</p>
+            </div>
+            <span className="admin-livepill"><span className="admin-livedot" aria-hidden="true" />Live</span>
+          </header>
 
         {(shopsError || offerErrors.size > 0 || usersError) && (
           <div className="admin-feederror" role="alert">
@@ -534,6 +594,7 @@ export default function AdminPanel() {
             onRefresh={() => setRefreshNonce((n) => n + 1)}
           />
         )}
+        </div>
       </div>
     </main>
   )
