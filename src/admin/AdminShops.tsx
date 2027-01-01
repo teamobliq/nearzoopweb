@@ -69,79 +69,66 @@ export default function AdminShops({ shops, users, loading, selectedShopUid, onS
         />
       </div>
 
-      <div className="admin-card admin-tablewrap">
-        {rows.length === 0 ? (
+      {rows.length === 0 ? (
+        <div className="admin-card">
           <p className="admin-empty">
             {shops.length === 0
               ? 'No shops yet — merchants appear here as they sign up.'
               : 'No shops match.'}
           </p>
-        ) : (
-          <table className="admin-table">
-            <thead>
-              <tr>
-                <th>Shop</th>
-                <th>Owner</th>
-                <th>Phone</th>
-                <th>Locality</th>
-                <th>Doc</th>
-                <th>Fee</th>
-                <th>Status</th>
-                <th>Updated</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((entry) => (
-                <tr key={entry.uid} className="admin-tablerow">
-                  <td data-label="Shop">
-                    <button
-                      type="button"
-                      className="admin-shopopen"
-                      onClick={() => setOpenUid(entry.uid)}
-                      aria-label={`Open ${entry.shop.name || 'shop'} details`}
-                    >
-                      <span className="admin-cellmain">
-                        {entry.shop.name || 'Unnamed shop'}
-                      </span>
-                      <span className="admin-cellsub">{entry.shop.category || '—'}</span>
-                    </button>
-                  </td>
-                  <td data-label="Owner">{entry.shop.ownerName || '—'}</td>
-                  <td data-label="Phone">
-                    {entry.shop.customerPhone
-                      ? phoneLabel(entry.shop.customerPhone)
-                      : '—'}
-                  </td>
-                  <td data-label="Locality">
-                    {entry.shop.address ? truncate(entry.shop.address, 34) : '—'}
-                  </td>
-                  <td data-label="Doc">{DOC_LABEL[entry.shop.docKind]}</td>
-                  <td data-label="Fee">
-                    {entry.shop.paymentDone ? (
-                      <>
-                        <span className="admin-feepaid" title={entry.shop.paymentId}>
-                          ₹1
-                        </span>
-                        {feeExpired(entry.shop) && (
-                          <span className="admin-chip admin-chip-failed">Lapsed</span>
-                        )}
-                      </>
+        </div>
+      ) : (
+        <ul className="admin-shopgrid">
+          {rows.map((entry) => {
+            const shop = entry.shop
+            return (
+              <li key={entry.uid}>
+                <button
+                  type="button"
+                  className="admin-shopcard"
+                  onClick={() => setOpenUid(entry.uid)}
+                  aria-label={`Open ${shop.name || 'shop'} details`}
+                >
+                  <span className="admin-shopcardhead">
+                    {shop.shopPhotoUrl ? (
+                      <img className="admin-shopcardphoto" src={shop.shopPhotoUrl} alt="" />
                     ) : (
-                      '—'
+                      <span className="admin-shopcardphoto admin-shopcardmono" aria-hidden="true">
+                        {(shop.name || '?').trim().charAt(0).toUpperCase() || '?'}
+                      </span>
                     )}
-                  </td>
-                  <td data-label="Status">
-                    <StatusChip status={statusOf(entry.shop)} />
-                  </td>
-                  <td className="admin-when" data-label="Updated">
-                    {formatWhen(entry.shop.updatedAt)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+                    <span className="admin-shopcardtitle">
+                      <span className="admin-cellmain">{shop.name || 'Unnamed shop'}</span>
+                      <span className="admin-cellsub">{shop.category || '—'}</span>
+                    </span>
+                    <StatusChip status={statusOf(shop)} />
+                  </span>
+                  <span className="admin-shopcardmeta">
+                    <span><em>Owner</em>{shop.ownerName || '—'}</span>
+                    <span><em>Phone</em>{shop.customerPhone ? phoneLabel(shop.customerPhone) : '—'}</span>
+                    <span><em>Locality</em>{shop.address ? truncate(shop.address, 34) : '—'}</span>
+                    <span><em>Doc</em>{DOC_LABEL[shop.docKind]}</span>
+                    <span>
+                      <em>Fee</em>
+                      {shop.paymentDone ? (
+                        <>
+                          <span className="admin-feepaid" title={shop.paymentId}>₹1</span>
+                          {feeExpired(shop) && (
+                            <span className="admin-chip admin-chip-failed">Lapsed</span>
+                          )}
+                        </>
+                      ) : (
+                        '—'
+                      )}
+                    </span>
+                    <span><em>Updated</em>{formatWhen(shop.updatedAt)}</span>
+                  </span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
 
       {open && (
         <ShopDrawer

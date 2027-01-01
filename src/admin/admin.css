@@ -1461,3 +1461,105 @@
   color: var(--color-red);
 }
 
+
+/* --- Shop cards (shops tab grid, replaces the table) ------------------------ */
+
+.admin-shopgrid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
+  gap: 1rem;
+}
+
+.admin-shopcard {
+  display: grid;
+  gap: 0.9rem;
+  width: 100%;
+  height: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background-color: var(--color-paper);
+  border: 3px solid var(--color-ink);
+  border-radius: 1.4rem;
+  box-shadow: var(--shadow-card);
+  padding: 1.05rem 1.1rem;
+  cursor: pointer;
+  transition: translate 0.08s ease, box-shadow 0.08s ease;
+}
+
+.admin-shopcard:hover {
+  translate: 1px 1px;
+  box-shadow: 3px 4px 0 0 var(--color-ink);
+}
+
+.admin-shopcard:focus-visible {
+  outline: 3px solid var(--color-yellow);
+  outline-offset: 2px;
+}
+
+.admin-shopcardhead {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+}
+
+.admin-shopcardphoto {
+  flex: none;
+  width: 3.4rem;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border: 2.5px solid var(--color-ink);
+  border-radius: 0.9rem;
+  background-color: var(--color-cream);
+}
+
+.admin-shopcardmono {
+  display: grid;
+  place-items: center;
+  font-size: 1.35rem;
+  font-weight: 900;
+  color: var(--color-orange-deep);
+}
+
+.admin-shopcardtitle {
+  flex: 1;
+  min-width: 0;
+}
+
+.admin-shopcardhead .admin-chip {
+  margin-left: auto;
+}
+
+.admin-shopcardmeta {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.55rem 1rem;
+  padding-top: 0.85rem;
+  border-top: 2px solid var(--color-hairline);
+  font-size: 0.92rem;
+}
+
+.admin-shopcardmeta span {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.admin-shopcardmeta em {
+  font-family: var(--font-mono);
+  font-style: normal;
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--color-stone);
+}
+
+@media (max-width: 640px) {
+  .admin-shopgrid {
+    grid-template-columns: 1fr;
+  }
+}
