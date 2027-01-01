@@ -124,7 +124,7 @@ export default function BusinessStatus({
         // Heal legacy payments whose WhatsApp copy never landed (the
         // old sender marked it sent even on failure, and used a
         // '+91…' recipient Meta rejects). Best-effort, once per mount.
-        if (data && !data.whatsappSent) {
+        if (data && (!data.whatsappSent || !data.emailSent)) {
           void (async () => {
             try {
               const user = auth.currentUser

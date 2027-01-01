@@ -32,7 +32,7 @@ export function buildInvoice({ shop, payment, user, shopUid }) {
     },
     buyer: {
       name: shop?.ownerName || shop?.name || '—',
-      email: user?.email ?? null,
+      email: user?.email || user?.profile?.email || null,
       phone: shop?.customerPhone ?? null,
       address: shop?.address ?? null,
       gstin: shop?.gstin ?? null,
@@ -87,6 +87,13 @@ export function invoiceText(invoice) {
   return lines.join('\n')
 }
 
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+}
+
 /** Resend sender — skipped (with a warning) when RESEND_API_KEY is unset.
     Returns true only when the email was actually accepted. */
 async function sendEmail({ invoice, to }) {
@@ -103,6 +110,7 @@ async function sendEmail({ invoice, to }) {
     to: [to],
     subject: `Your NearZoop invoice ${invoice.invoiceNo}`,
     text: invoiceText(invoice),
+    html: `<div style="font-family:Arial,sans-serif;line-height:1.5;color:#1C1B19;max-width:40rem"><h2 style="margin:0 0 4px">NearZoop — Registration invoice</h2><p style="color:#666;margin:0 0 16px">Invoice ${escapeHtml(invoice.invoiceNo)}</p><pre style="font-family:inherit;white-space:pre-wrap;background:#FBF6EC;border:1px solid #E8DFC8;border-radius:8px;padding:16px">${escapeHtml(invoiceText(invoice))}</pre></div>`,
   })
   if (result?.error) {
     console.warn(`invoice: email send failed: ${result.error.message}`)
@@ -212,24 +220,27 @@ export async function deliverInvoice({ firestore, shopUid }) {
     const user = userSnap.exists() ? userSnap.data() : null
     const invoice = buildInvoice({ shop, payment, user, shopUid })
 
-    // Per-channel delivery state. Legacy docs only carry invoiceSent
-    // (written even on failure by the old code) — treat that as "email
-    // done, WhatsApp unknown" so existing merchants still get the
-    // WhatsApp copy instead of being skipped forever.
-    const legacy = payment.invoiceSent === true && payment.invoiceWhatsAppSent === undefined
-    let emailDone = payment.invoiceEmailSent ?? (payment.invoiceSent === true && !user?.email ? false : legacy || payment.invoiceEmailSent === true)
-    if (!user?.email) emailDone = true // nothing to send
+    // Per-channel delivery state. Legacy docs only carry invoiceSent,
+    // which the old code wrote even when BOTH sends failed (and payments
+    // settled before this feature existed have no flag at all) — so a
+    // missing granular flag always means "not confirmed": re-send.
+    // A duplicate invoice is harmless; a missing one is not.
+    const emailTo = invoice.buyer.email
+    let emailDone = payment.invoiceEmailSent === true
+    if (!emailTo) emailDone = true // nothing to send
     let whatsappDone = payment.invoiceWhatsAppSent === true
     const to = whatsappRecipient(user, shop)
     if (!to) whatsappDone = true // no reachable number — nothing to send
     if (emailDone && whatsappDone) return
 
     const patch = { invoiceAttemptedAt: new Date().toISOString() }
-    if (!emailDone && user?.email) {
+    if (!emailDone && emailTo) {
       try {
-        if (await sendEmail({ invoice, to: user.email })) {
+        if (await sendEmail({ invoice, to: emailTo })) {
           emailDone = true
           patch.invoiceEmailSent = true
+        } else {
+          patch.invoiceEmailError = 'resend rejected the send (see function logs)'
         }
       } catch (err) {
         console.warn(`invoice: email delivery failed: ${err?.message ?? err}`)

@@ -44,6 +44,7 @@ export type InvoiceData = {
   shopUid: string | null
   /** WhatsApp copy confirmed delivered (false for legacy payments). */
   whatsappSent: boolean
+  emailSent: boolean
 }
 
 /** The loose input shapes the builder accepts — the server writes the
@@ -59,8 +60,9 @@ type InvoiceSource = {
     via?: string | null
     at?: string | null
     invoiceWhatsAppSent?: boolean | null
+    invoiceEmailSent?: boolean | null
   } | null
-  user?: { email?: string | null } | null
+  user?: { email?: string | null; profile?: { email?: string | null } | null } | null
   shopUid?: string | null
 }
 
@@ -84,7 +86,7 @@ export function buildInvoice({ shop, payment, user, shopUid }: InvoiceSource): I
     },
     buyer: {
       name: sourceShop?.ownerName || sourceShop?.name || '—',
-      email: user?.email ?? null,
+      email: user?.email || user?.profile?.email || null,
       phone: sourceShop?.customerPhone ?? null,
       address: sourceShop?.address ?? null,
       gstin: sourceShop?.gstin ?? null,
@@ -101,6 +103,7 @@ export function buildInvoice({ shop, payment, user, shopUid }: InvoiceSource): I
     },
     shopUid: shopUid ?? null,
     whatsappSent: sourcePayment?.invoiceWhatsAppSent === true,
+    emailSent: sourcePayment?.invoiceEmailSent === true,
   }
 }
 
@@ -170,7 +173,7 @@ export async function loadInvoice(uid: string): Promise<InvoiceData | null> {
   return buildInvoice({
     shop,
     payment: paymentSnap.data() as NonNullable<InvoiceSource['payment']>,
-    user: userSnap.exists() ? (userSnap.data() as { email?: string | null }) : null,
+    user: userSnap.exists() ? (userSnap.data() as { email?: string | null; profile?: { email?: string | null } | null }) : null,
     shopUid: uid,
   })
 }
