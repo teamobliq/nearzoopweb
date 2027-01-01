@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
-import { useDialogFocus } from '../hooks/useDialogFocus'
+import { useEffect, useState } from 'react'
 import { TableSkeleton } from '../components/Skeletons'
 import { feeExpired, type AdminShopEntry } from '../business/shop'
 import type { AdminUserEntry } from '../business/adminUsers'
@@ -24,7 +23,7 @@ type Props = {
 }
 
 /** The shops tab: searchable table of every merchant plus a
-    detail drawer where verifications are approved or rejected. */
+    detail screen where verifications are approved or rejected. */
 function phoneLabel(raw: string | undefined): string {
   const digits = (raw ?? '').replace(/\D/g, '')
   const local = digits.length > 10 ? digits.slice(-10) : digits
@@ -35,7 +34,7 @@ export default function AdminShops({ shops, users, loading, selectedShopUid, onS
   const [query, setQuery] = useState('')
   const [openUid, setOpenUid] = useState<string | null>(null)
 
-  // The Overview's "latest activity" rows jump straight into this drawer.
+  // The Overview's "latest activity" rows jump straight into this shop's detail screen.
   useEffect(() => {
     if (selectedShopUid) setOpenUid(selectedShopUid)
   }, [selectedShopUid])
@@ -54,6 +53,19 @@ export default function AdminShops({ shops, users, loading, selectedShopUid, onS
 
   if (loading) {
     return <TableSkeleton label="Loading shops" rows={6} />
+  }
+
+  // A clicked card opens the full registration screen (replaces the list).
+  if (open) {
+    return (
+      <ShopDetailScreen
+        entry={open}
+        email={users.find((user) => user.uid === open.uid)?.email ?? ''}
+        onBack={() => setOpenUid(null)}
+        onSetVerification={onSetVerification}
+        onSetHoliday={onSetHoliday}
+      />
+    )
   }
 
   return (
@@ -130,30 +142,22 @@ export default function AdminShops({ shops, users, loading, selectedShopUid, onS
         </ul>
       )}
 
-      {open && (
-        <ShopDrawer
-          entry={open}
-          email={users.find((user) => user.uid === open.uid)?.email ?? ''}
-          onClose={() => setOpenUid(null)}
-          onSetVerification={onSetVerification}
-          onSetHoliday={onSetHoliday}
-        />
-      )}
     </>
   )
 }
 
-/** Slide-over with the full record and the verify / reject actions. */
-function ShopDrawer({
+/** Full registration screen: every field on record plus the
+    verify / reject and holiday actions. */
+function ShopDetailScreen({
   entry,
   email,
-  onClose,
+  onBack,
   onSetVerification,
   onSetHoliday,
 }: {
   entry: AdminShopEntry
   email: string
-  onClose: () => void
+  onBack: () => void
   onSetVerification: Props['onSetVerification']
   onSetHoliday: Props['onSetHoliday']
 }) {
@@ -164,9 +168,6 @@ function ShopDrawer({
   const [note, setNote] = useState('')
   const [working, setWorking] = useState(false)
   const [actionError, setActionError] = useState('')
-  const drawerRef = useRef<HTMLElement>(null)
-  // This drawer had no Escape handler at all — the hook supplies it here.
-  useDialogFocus(drawerRef, { escape: true, onClose })
 
   async function toggleHoliday(): Promise<void> {
     setWorking(true)
@@ -198,28 +199,16 @@ function ShopDrawer({
   }
 
   return (
-    <>
-      <div className="admin-drawerback" onClick={onClose} />
-      <aside
-        ref={drawerRef}
-        className="admin-drawer"
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Shop details: ${shop.name}`}
-      >
+    <div className="admin-shopdetail">
+      <button type="button" className="admin-ghostbtn admin-detailback" onClick={onBack}>
+        ← All shops
+      </button>
+      <div className="admin-card admin-detailcard">
         <header className="admin-drawerhead">
           <div>
             <h2 className="admin-drawertitle">{shop.name || 'Unnamed shop'}</h2>
             <StatusChip status={status} />
           </div>
-          <button
-            type="button"
-            className="admin-drawerclose nz-icon-btn"
-            onClick={onClose}
-            aria-label="Close details"
-          >
-            ×
-          </button>
         </header>
 
         {(shop.shopPhotoUrl || shop.docPhotoUrl) && (
@@ -300,6 +289,32 @@ function ShopDrawer({
             <dt>Shop UID</dt>
             <dd className="admin-mono">{uid}</dd>
           </div>
+          <div>
+            <dt>Holiday mode</dt>
+            <dd>{shop.holidayMode ? 'Paused' : 'Open'}</dd>
+          </div>
+          <div>
+            <dt>Phone shown</dt>
+            <dd>{shop.showPhone ? 'Yes' : 'No'}</dd>
+          </div>
+          <div>
+            <dt>Fee expires</dt>
+            <dd>{shop.feeExpiresAt ? new Date(shop.feeExpiresAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}</dd>
+          </div>
+          <div>
+            <dt>Setup</dt>
+            <dd>
+              {shop.setupDone
+                ? 'Complete'
+                : `In progress${shop.setupStep != null ? ` · step ${shop.setupStep}` : ''}`}
+            </dd>
+          </div>
+          {shop.reviewNote && (
+            <div>
+              <dt>Review note</dt>
+              <dd>{shop.reviewNote}</dd>
+            </div>
+          )}
           <div>
             <dt>Updated</dt>
             <dd>{formatWhen(shop.updatedAt)}</dd>
@@ -392,7 +407,7 @@ function ShopDrawer({
             {shop.holidayMode ? 'Resume public offers' : 'Pause public offers'}
           </button>
         </div>
-      </aside>
-    </>
+      </div>
+    </div>
   )
 }

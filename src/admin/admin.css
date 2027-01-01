@@ -1563,3 +1563,28 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* --- Shop detail screen (full-page registration view) ------------------------ */
+
+.admin-shopdetail {
+  display: grid;
+  gap: 1rem;
+  max-width: 56rem;
+}
+
+.admin-detailback {
+  justify-self: start;
+  font-size: 0.95rem;
+}
+
+.admin-detailcard {
+  padding: 1.4rem 1.4rem 1.6rem;
+}
+
+.admin-shopdetail .admin-photorow img {
+  width: min(22rem, 100%);
+}
+
+.admin-shopdetail .admin-fieldgrid {
+  margin-bottom: 0.4rem;
+}
