@@ -35,6 +35,12 @@ export type CouponRecord = {
   /** Set when the shop kills a coupon without redeeming it — the pass
       stays but the counter will never accept it. */
   revokedAt: string | null
+  /** The selling price the shop owner entered when the coupon was
+      redeemed (set at redemption time). */
+  sellPrice?: number
+  /** The price after applying the offer's discount (set at redemption
+      time). This is the amount the customer is asked to collect. */
+  discountedPrice?: number
 }
 
 /** No 0/O or 1/I — the code is read off a phone and typed by hand when
@@ -77,6 +83,9 @@ function toRecord(code: string, data: Record<string, unknown>): CouponRecord {
     usedAt: typeof data.usedAt === 'string' ? data.usedAt : null,
     usedBy: typeof data.usedBy === 'string' ? data.usedBy : null,
     revokedAt: typeof data.revokedAt === 'string' ? data.revokedAt : null,
+    sellPrice: typeof data.sellPrice === 'number' ? data.sellPrice : undefined,
+    discountedPrice:
+      typeof data.discountedPrice === 'number' ? data.discountedPrice : undefined,
   }
 }
 
@@ -221,7 +230,20 @@ export async function releaseCoupon(code: string): Promise<void> {
   const ref = doc(db, 'coupons', code)
   const snap = await getDoc(ref)
   if (!snap.exists()) return
-  await updateDoc(ref, { usedAt: null, usedBy: null })
+  await updateDoc(ref, { usedAt: null, usedBy: null, sellPrice: null, discountedPrice: null })
+}
+
+/** Saves the redemption pricing on a coupon doc: the selling price the
+    shop owner entered, and the discounted price after applying the
+    offer's discount (the amount to collect). */
+export async function setCouponPricing(
+  code: string,
+  pricing: { sellPrice: number; discountedPrice: number },
+): Promise<void> {
+  await updateDoc(doc(db, 'coupons', code), {
+    sellPrice: pricing.sellPrice,
+    discountedPrice: pricing.discountedPrice,
+  })
 }
 
 /** The shop kills a live coupon — refused at the counter, offer pulled,

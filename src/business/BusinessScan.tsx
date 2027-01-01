@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent, KeyboardEvent as ReactKeyboardEvent } from "react"
 import type { OfferRecord } from './shop'
-import { markOfferRedeemed, unmarkOfferRedeemed } from './shop'
+import { markOfferRedeemed, unmarkOfferRedeemed, fetchOffer } from './shop'
 import {
   couponState,
   fmtCouponCode,
@@ -9,6 +9,7 @@ import {
   markCouponUsed,
   releaseCoupon,
   revokeCoupon,
+  setCouponPricing,
   type CouponRecord,
 } from './coupons'
 import { logRedemption, deleteRedemption } from './redemptions'
@@ -60,6 +61,23 @@ function giveLine(label?: string): string {
   const match = raw.match(/^(.+?)\s+off$/i)
   if (match) return `Give ${match[1]} off the bill.`
   return 'Give the offer discount.'
+}
+
+/** An offer can be redeemed against a selling price when its deal is a
+    percent/flat/special reduction; free/bogo have no price to collect. */
+function dealHasPrice(dealKind?: string): boolean {
+  return dealKind === 'percent' || dealKind === 'flat' || dealKind === 'special'
+}
+
+/** discounted = sell × (1 − %off/100) for percent; sell − fixed for
+    flat/special. The amount to collect after the discount is applied. */
+function computeDiscountedPrice(offer: OfferRecord, sell: number): number {
+  if (offer.dealKind === 'percent') {
+    const pct = Number(offer.dealValue)
+    return Math.round(sell * (1 - pct / 100) * 100) / 100
+  }
+  const fixed = Number(offer.dealValue)
+  return Math.max(0, sell - fixed)
 }
 
 /** "27 OCT, 7:22 PM" — the stamp style the design shows. */
@@ -142,6 +160,8 @@ export default function BusinessScan({
   const [part2, setPart2] = useState('')
   const [manualValue, setManualValue] = useState('')
   const [manualNote, setManualNote] = useState('')
+  const [sellPriceInput, setSellPriceInput] = useState('')
+  const [sheetOffer, setSheetOffer] = useState<OfferRecord | null>(null)
 
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
@@ -267,6 +287,7 @@ export default function BusinessScan({
   function closeSheet(): void {
     setSheet(null)
     lockedRef.current = false
+    setSellPriceInput('')
   }
 
   async function resolve(raw: string): Promise<void> {
@@ -284,6 +305,7 @@ export default function BusinessScan({
         setSheet({ code, state: 'foreign', coupon })
       } else {
         lockedRef.current = true
+        setSellPriceInput('')
         setSheet({ code, state: couponState(coupon), coupon })
       }
     } catch {
@@ -291,6 +313,69 @@ export default function BusinessScan({
       lockedRef.current = false
     }
     setBusy(false)
+  }
+
+  /* When the sheet is open on a valid coupon, load its offer so the
+     selling-price step can compute the discounted (amount to collect). */
+  useEffect(() => {
+    let alive = true
+    if (!sheet || sheet.state !== 'valid' || !sheet.coupon) {
+      setSheetOffer(null)
+      return
+    }
+    fetchOffer(uid, sheet.coupon.offerId)
+      .then((offer) => {
+        if (alive) setSheetOffer(offer)
+      })
+      .catch(() => {
+        if (alive) setSheetOffer(null)
+      })
+    return () => {
+      alive = false
+    }
+  }, [sheet?.code, sheet?.state, uid])
+
+  /** The valid-coupon sheet's pricing step: ask the selling price, show
+   * the amount to collect (discounted price). For free/bogo offers
+   * there is no price — show the reminder instead. */
+  function renderValidCouponPricing() {
+    if (!sheet || sheet.state !== 'valid' || !sheet.coupon) return null
+    if (!sheetOffer) {
+      return <p className="biz-scan-sheetbody">Loading offer details…</p>
+    }
+    if (!dealHasPrice(sheetOffer.dealKind)) {
+      return (
+        <p className="biz-scan-sheetbody">
+          This offer is {sheetOffer.dealKind === 'free' ? 'free' : 'BOGO'}.
+          Remind the customer to give the promised item(s).
+        </p>
+      )
+    }
+    const sell = Number(sellPriceInput)
+    const valid = Number.isFinite(sell) && sell > 0
+    return (
+      <div className="biz-scan-manualfields" style={{ marginTop: '0.75rem' }}>
+        <label className="biz-label biz-field" htmlFor="scan-sellprice">
+          Selling price (₹)
+        </label>
+        <input
+          id="scan-sellprice"
+          className="biz-scan-manualvalue"
+          type="number"
+          min="0"
+          step="0.01"
+          value={sellPriceInput}
+          onChange={(event) => setSellPriceInput(event.target.value)}
+          placeholder="e.g. 500"
+          aria-label="Selling price"
+        />
+        {valid && (
+          <p>
+            Amount to collect: ₹{computeDiscountedPrice(sheetOffer, sell)}
+          </p>
+        )}
+      </div>
+    )
   }
 
   async function toggleTorch(): Promise<void> {
@@ -340,6 +425,29 @@ export default function BusinessScan({
     await resolve(clean)
   }
 
+  /** Confirms the collected redemption. For priced deals the selling
+     price is required; the pricing is then saved on the coupon before
+     the coupon is marked used. */
+  async function confirmRedeem(coupon: CouponRecord): Promise<void> {
+    if (sheet && sheet.state === 'valid' && sheet.coupon && sheetOffer && dealHasPrice(sheetOffer.dealKind)) {
+      const sell = Number(sellPriceInput)
+      if (!(Number.isFinite(sell) && sell > 0)) {
+        setError('Enter a valid selling price.')
+        return
+      }
+      const amount = computeDiscountedPrice(sheetOffer, sell)
+      try {
+        await setCouponPricing(coupon.code, { sellPrice: sell, discountedPrice: amount })
+      } catch {
+        setError("Couldn't save the pricing on the coupon.")
+        return
+      }
+      coupon.sellPrice = sell
+      coupon.discountedPrice = amount
+    }
+    await redeemCoupon(coupon)
+  }
+
   async function redeemCoupon(coupon: CouponRecord): Promise<void> {
     if (busy) return
     setBusy(true)
@@ -364,7 +472,10 @@ export default function BusinessScan({
           offerTitle: coupon.offerTitle,
           discountLabel: coupon.discountLabel,
           customerUid: coupon.customerUid,
-          value: coupon.discountLabel,
+          value:
+            coupon.discountedPrice != null
+              ? `Collect ₹${coupon.discountedPrice}`
+              : coupon.discountLabel,
           confirmedBy: ownerName,
         })
         redemptionId = ref.id
@@ -385,7 +496,10 @@ export default function BusinessScan({
         offerId: coupon.offerId,
         code: coupon.code,
         redemptionId,
-        line: giveLine(coupon.discountLabel),
+        line:
+          coupon.discountedPrice != null
+            ? `Collect ₹${coupon.discountedPrice}`
+            : giveLine(coupon.discountLabel),
         at: new Date(),
       })
       setUndoLeft(120)
@@ -718,6 +832,7 @@ export default function BusinessScan({
                 Claimed {fmtStamp(new Date(sheet.coupon.claimedAt))}
               </p>
             )}
+            {renderValidCouponPricing()}
             {sheet.state === 'used' && sheet.coupon && (
               <p className="biz-scan-sheetbody">
                 Redeemed
@@ -752,10 +867,10 @@ export default function BusinessScan({
               <button
                 type="button"
                 className="btn-primary biz-btn biz-scan-check"
-                onClick={() => void redeemCoupon(sheet.coupon!)}
+                onClick={() => void confirmRedeem(sheet.coupon!)}
                 disabled={busy}
               >
-                {busy ? 'Redeeming…' : 'Redeem coupon'}
+                {busy ? 'Redeeming…' : 'Collected'}
               </button>
             )}
             {sheet.state === 'valid' && sheet.coupon && (

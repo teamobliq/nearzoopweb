@@ -144,6 +144,8 @@ const SCOPE_PH: Record<OfferDealKind, string> = {
   free: 'with any saree',
 }
 
+// Only the QR Code redemption is offered. Screen / code / custom options
+// were removed per product decision; the offer's redeem step is the coupon.
 const REDEEM: {
   kind: OfferRedeemKind
   title: string
@@ -151,28 +153,10 @@ const REDEEM: {
   icon: 'phone' | 'tag' | 'scan' | 'store'
 }[] = [
   {
-    kind: 'screen',
-    title: 'Customer shows the screen',
-    sub: 'Simplest. Staff look at the phone and apply the discount.',
-    icon: 'phone',
-  },
-  {
-    kind: 'code',
-    title: 'Customer says a code',
-    sub: 'You pick a code. Good for billing software.',
-    icon: 'tag',
-  },
-  {
     kind: 'coupon',
     title: 'Customer claims a QR coupon',
     sub: 'Single use. You scan it here — gives you verified redemption counts.',
     icon: 'scan',
-  },
-  {
-    kind: 'custom',
-    title: 'Your own process',
-    sub: 'Describe it in a sentence.',
-    icon: 'store',
   },
 ]
 
@@ -744,38 +728,6 @@ export default function BusinessOfferCreate({
         ))}
       </div>
 
-      {draft.redeemKind === 'code' && (
-        <>
-          <label className="biz-label biz-field" htmlFor="ob-code">
-            Code
-          </label>
-          <input
-            id="ob-code"
-            className="biz-input"
-            value={draft.redeemCode}
-            maxLength={12}
-            placeholder="DIWALI15"
-            onChange={(event) => set('redeemCode', event.target.value.toUpperCase())}
-          />
-          <p className="biz-hint">Letters and numbers, 4–12 characters.</p>
-        </>
-      )}
-      {draft.redeemKind === 'custom' && (
-        <>
-          <label className="biz-label biz-field" htmlFor="ob-custom">
-            How it works
-          </label>
-          <textarea
-            id="ob-custom"
-            className="biz-input biz-textarea"
-            value={draft.redeemCustom}
-            maxLength={140}
-            placeholder="Tell staff the code word at the counter."
-            onChange={(event) => set('redeemCustom', event.target.value)}
-          />
-          <p className="biz-hint">One sentence. Customers see this on the offer.</p>
-        </>
-      )}
     </div>
   )
 
