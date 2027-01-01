@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { auth } from '../firebase'
 import type { AdminOfferEntry, AdminShopEntry } from '../business/shop'
+import type { AdminUserEntry } from '../business/adminUsers'
 
 type Props = {
   shops: AdminShopEntry[]
   offers: AdminOfferEntry[]
+  /** Every account in the app, for the "choose specific people" picker. */
+  users: AdminUserEntry[]
 }
 
 type CategoryKey =
@@ -73,7 +76,7 @@ async function api(path: string, init?: RequestInit): Promise<{ status: number; 
 /** The admin Notifications screen: compose, preview, test, confirm-send,
     schedule, and campaign history. Delivery is server-side
     (/api/send-broadcast) on the existing inbox + FCM plumbing. */
-export default function AdminNotifications({ shops, offers }: Props) {
+export default function AdminNotifications({ shops, offers, users }: Props) {
   const [campaignId, setCampaignId] = useState(newCampaignId)
   const [campaignName, setCampaignName] = useState('')
   const [title, setTitle] = useState('')
@@ -83,7 +86,8 @@ export default function AdminNotifications({ shops, offers }: Props) {
   const [segmentType, setSegmentType] = useState<SegmentType>('all-customers')
   const [segShopUid, setSegShopUid] = useState('')
   const [segCategory, setSegCategory] = useState('')
-  const [explicitUids, setExplicitUids] = useState('')
+  const [selectedUids, setSelectedUids] = useState<string[]>([])
+  const [userSearch, setUserSearch] = useState('')
 
   const [linkType, setLinkType] = useState<LinkType>('none')
   const [linkShopUid, setLinkShopUid] = useState('')
@@ -118,21 +122,36 @@ export default function AdminNotifications({ shops, offers }: Props) {
       case 'category-engaged':
         return { type: segmentType, category: segCategory || categories[0] || '' }
       case 'explicit':
-        return {
-          type: segmentType,
-          uids: explicitUids.split(/[\s,]+/).map((u) => u.trim()).filter(Boolean),
-        }
+        return { type: segmentType, uids: selectedUids }
       default:
         return { type: 'all-customers' as const }
     }
-  }, [segmentType, segShopUid, segCategory, explicitUids, shops, categories])
+  }, [segmentType, segShopUid, segCategory, selectedUids, shops, categories])
 
-  const explicitList = explicitUids.split(/[\s,]+/).map((u) => u.trim()).filter(Boolean)
   const segmentReady =
     segmentType === 'all-customers' ||
     (segmentType === 'shop-followers' && Boolean(segShopUid || shops[0]?.uid)) ||
     (segmentType === 'category-engaged' && Boolean(segCategory || categories[0])) ||
-    (segmentType === 'explicit' && explicitList.length > 0 && explicitList.length <= 100)
+    (segmentType === 'explicit' && selectedUids.length > 0 && selectedUids.length <= 100)
+
+  const filteredUsers = useMemo(() => {
+    const q = userSearch.trim().toLowerCase()
+    if (!q) return users
+    return users.filter((u) =>
+      u.name.toLowerCase().includes(q) ||
+      u.email.toLowerCase().includes(q) ||
+      u.mobile.includes(q) ||
+      u.uid.toLowerCase().includes(q),
+    )
+  }, [users, userSearch])
+
+  function toggleUser(uid: string): void {
+    setSelectedUids((prev) =>
+      prev.includes(uid)
+        ? prev.filter((id) => id !== uid)
+        : prev.length >= 100 ? prev : [...prev, uid],
+    )
+  }
 
   const deepLink = useMemo(() => {
     if (linkType === 'offer') {
@@ -201,7 +220,8 @@ export default function AdminNotifications({ shops, offers }: Props) {
     setBody('')
     setCategory('broadcast')
     setSegmentType('all-customers')
-    setExplicitUids('')
+    setSelectedUids([])
+    setUserSearch('')
     setLinkType('none')
     setScheduledLocal('')
     setConfirming(false)
@@ -265,7 +285,8 @@ export default function AdminNotifications({ shops, offers }: Props) {
   }
 
   const audienceLabel =
-    segmentType === 'shop-followers' ? 'Followers of one shop'
+    segmentType === 'explicit' ? `Specific people (${selectedUids.length} selected)`
+    : segmentType === 'shop-followers' ? 'Followers of one shop'
     : segmentType === 'category-engaged' ? 'People who claimed a coupon in a category'
     : 'All customers'
 
@@ -372,6 +393,7 @@ export default function AdminNotifications({ shops, offers }: Props) {
                 <option value="all-customers">All customers</option>
                 <option value="shop-followers">Followers of one shop</option>
                 <option value="category-engaged">People who claimed a coupon in a category</option>
+                <option value="explicit">Choose specific people</option>
               </select>
 
               {segmentType === 'shop-followers' && (
@@ -402,6 +424,68 @@ export default function AdminNotifications({ shops, offers }: Props) {
                 </select>
               )}
             </div>
+            {segmentType === 'explicit' && (
+              <div style={{ marginTop: '0.75rem' }}>
+                <p className="admin-cellsub" style={{ marginTop: 0 }}>
+                  {selectedUids.length} of 100 selected · tap to pick
+                </p>
+                <input
+                  className="admin-search"
+                  value={userSearch}
+                  placeholder="Search by name, email, phone…"
+                  aria-label="Search users"
+                  onChange={(e) => setUserSearch(e.target.value)}
+                />
+                <div
+                  role="group"
+                  aria-label="Users"
+                  style={{ maxHeight: '320px', overflowY: 'auto', marginTop: '0.5rem', border: '1px solid var(--color-line, #e5e0d5)', borderRadius: '12px' }}
+                >
+                  {filteredUsers.length === 0 && (
+                    <p className="admin-empty" style={{ padding: '1rem' }}>No users match.</p>
+                  )}
+                  {filteredUsers.map((u) => {
+                    const checked = selectedUids.includes(u.uid)
+                    const disabled = !checked && selectedUids.length >= 100
+                    return (
+                      <label
+                        key={u.uid}
+                        style={{
+                          display: 'flex', gap: '0.6rem', alignItems: 'center',
+                          padding: '0.55rem 0.75rem', cursor: disabled ? 'not-allowed' : 'pointer',
+                          borderBottom: '1px solid var(--color-line, #efe9dd)',
+                          opacity: disabled ? 0.5 : 1,
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={disabled}
+                          onChange={() => toggleUser(u.uid)}
+                        />
+                        <span style={{ flex: 1, minWidth: 0 }}>
+                          <strong style={{ display: 'block' }}>{u.name || u.email || u.mobile || u.uid.slice(0, 8)}</strong>
+                          <span className="admin-feedsub">
+                            {[u.email, u.mobile].filter(Boolean).join(' · ') || u.uid}
+                            {u.userType === 'business' ? ' · business' : ''}
+                          </span>
+                        </span>
+                      </label>
+                    )
+                  })}
+                </div>
+                {selectedUids.length > 0 && (
+                  <button
+                    type="button"
+                    className="admin-ghostbtn"
+                    style={{ marginTop: '0.5rem' }}
+                    onClick={() => setSelectedUids([])}
+                  >
+                    Clear selection
+                  </button>
+                )}
+              </div>
+            )}
             {previewError && <p className="admin-actionerror" role="alert">{previewError}</p>}
             {preview && (
               <p className="admin-offernote" style={{ color: 'var(--color-ink)' }} role="status">

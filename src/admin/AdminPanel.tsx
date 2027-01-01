@@ -556,7 +556,7 @@ export default function AdminPanel() {
           />
         )}
         {tab === 'notifications' && (
-          <AdminNotifications shops={shops ?? []} offers={offers ?? []} />
+          <AdminNotifications shops={shops ?? []} offers={offers ?? []} users={users ?? []} />
         )}
         {tab === 'users' && (
           <AdminUsers
