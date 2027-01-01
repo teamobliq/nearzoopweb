@@ -1714,3 +1714,21 @@
   border-top: 2.5px solid var(--color-ink);
 }
 .nz-wiz-foot .admin-btn-verify { margin-left: auto; }
+
+/* --- Notifications wizard mobile responsiveness -------------------- */
+@media (max-width: 640px) {
+  .nz-wiz-progress { gap: 0.35rem; }
+  .nz-wiz-seg { height: 0.6rem; }
+  .nz-wiz-foot {
+    position: sticky;
+    bottom: 0;
+    background: var(--color-paper, #fff);
+    padding: 0.9rem 0 1rem;
+  }
+  .nz-wiz-choice, .nz-wiz-person {
+    padding: 0.8rem 0.9rem;
+  }
+  .nz-wiz-picker {
+    max-height: 40dvh;
+  }
+}
