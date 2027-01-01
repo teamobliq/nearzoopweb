@@ -11,6 +11,15 @@
       ],
       "destination": "/api/link-preview"
     },
-    { "source": "/((?!api/).*)", "destination": "/index.html" }
+    {
+      "source": "/((?!api/).*)",
+      "destination": "/index.html"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/process-scheduled",
+      "schedule": "*/10 * * * *"
+    }
   ]
 }

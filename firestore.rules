@@ -428,9 +428,13 @@ service cloud.firestore {
     match /fcmTokens/{uid}/tokens/{token} {
       allow read: if signedIn()
         && (request.auth.uid == uid || isAdmin());
+      // Platform-agnostic token store: web writes today; the app can add
+      // platform/updatedAt later without a rules change.
       allow create, update: if signedIn()
         && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['token', 'createdAt']);
+        && request.resource.data.keys().hasOnly(['token', 'createdAt', 'platform', 'updatedAt'])
+        && (!('platform' in request.resource.data)
+          || request.resource.data.platform in ['web', 'android', 'ios']);
       allow delete: if signedIn() && request.auth.uid == uid;
     }
 
@@ -446,6 +450,14 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data)
             .affectedKeys().hasOnly(['read']);
       allow create, delete: if false;
+    }
+
+    // Broadcast campaign audit log — written only by the serverless
+    // function (Admin SDK); admins read history via /api/list-broadcasts,
+    // never directly.
+    match /notificationCampaigns/{campaignId} {
+      allow read: if isAdmin();
+      allow write: if false;
     }
 
     // Nothing outside the shops tree is reachable — and note: this wildcard

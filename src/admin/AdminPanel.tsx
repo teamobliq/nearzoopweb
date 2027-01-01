@@ -34,6 +34,7 @@ import AdminOffers from './AdminOffers'
 import AdminReports from './AdminReports'
 import AdminShops from './AdminShops'
 import AdminUsers from './AdminUsers'
+import AdminNotifications from './AdminNotifications'
 import { downloadCsv } from './bitsShared'
 import '../screens/auth.css'
 import './admin.css'
@@ -96,7 +97,7 @@ function GoogleIcon() {
   )
 }
 
-type Tab = 'overview' | 'shops' | 'offers' | 'reports' | 'users'
+type Tab = 'overview' | 'shops' | 'offers' | 'reports' | 'users' | 'notifications'
 
 const TAB_LABEL: Record<Tab, string> = {
   overview: 'Overview',
@@ -104,6 +105,7 @@ const TAB_LABEL: Record<Tab, string> = {
   offers: 'Offers',
   reports: 'Reports',
   users: 'Users',
+  notifications: 'Notifications',
 }
 
 const TABS = Object.keys(TAB_LABEL) as Tab[]
@@ -123,6 +125,9 @@ const TAB_ICON: Record<Tab, ReactNode> = {
   ),
   users: (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5" /><path d="M3 20c.8-3.2 3.2-5 6-5s5.2 1.8 6 5" /><path d="M16 5.2a3.5 3.5 0 0 1 0 6.3M17.5 15.3c2 .7 3.3 2.3 3.8 4.7" /></svg>
+  ),
+  notifications: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 9a6 6 0 1 0-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9" /><path d="M10 20a2.2 2.2 0 0 0 4 0" /></svg>
   ),
 }
 
@@ -549,6 +554,9 @@ export default function AdminPanel() {
             onDeleteRedemption={deleteRedemptionReport}
             onExport={exportReports}
           />
+        )}
+        {tab === 'notifications' && (
+          <AdminNotifications shops={shops ?? []} offers={offers ?? []} />
         )}
         {tab === 'users' && (
           <AdminUsers

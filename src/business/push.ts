@@ -53,7 +53,7 @@ export async function enablePush(viewerUid: string): Promise<boolean> {
 
     await setDoc(
       doc(db, 'fcmTokens', viewerUid, 'tokens', token),
-      { token, createdAt: serverTimestamp() },
+      { token, createdAt: serverTimestamp(), platform: 'web', updatedAt: serverTimestamp() },
       { merge: true },
     )
     return true
