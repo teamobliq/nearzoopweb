@@ -25,13 +25,13 @@ function isAdminEmail(email) {
 }
 
 function whatsappRecipient(user, shop) {
+  // Meta requires bare international digits — a leading '+' is rejected.
   const raw = user?.whatsappNumber ?? shop?.customerPhone ?? null
   if (!raw) return null
-  const text = String(raw).trim()
-  if (text.startsWith('+')) return text
-  const digits = text.replace(/\D/g, '')
-  if (digits.startsWith('91') && digits.length === 12) return `+${digits}`
-  if (digits.length === 10) return `+91${digits}`
+  const digits = String(raw).replace(/\D/g, '')
+  if (digits.startsWith('91') && digits.length === 12) return digits
+  if (digits.length === 10) return `91${digits}`
+  if (digits.length > 10) return digits
   return null
 }
 

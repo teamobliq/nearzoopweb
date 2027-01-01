@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { auth } from '../firebase'
 import { loadInvoice, invoiceHtml, type InvoiceData } from './invoice'
 
 type Variant = 'checking' | 'failed'
@@ -118,7 +119,27 @@ export default function BusinessStatus({
     let closed = false
     loadInvoice(uid)
       .then((data) => {
-        if (!closed) setInvoice(data)
+        if (closed) return
+        setInvoice(data)
+        // Heal legacy payments whose WhatsApp copy never landed (the
+        // old sender marked it sent even on failure, and used a
+        // '+91…' recipient Meta rejects). Best-effort, once per mount.
+        if (data && !data.whatsappSent) {
+          void (async () => {
+            try {
+              const user = auth.currentUser
+              if (!user) return
+              const token = await user.getIdToken()
+              await fetch('/api/resend-invoice', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                body: JSON.stringify({ shopUid: uid }),
+              })
+            } catch {
+              // Download still works from the invoice reloaded above.
+            }
+          })()
+        }
       })
       .catch(() => {
         // A missing payment doc simply means no invoice yet.
@@ -127,6 +148,10 @@ export default function BusinessStatus({
       closed = true
     }
   }, [uid])
+  const feeLabel =
+    invoice?.payment.amount != null
+      ? `Paid · ${invoice.payment.amount} ${invoice.payment.currency ?? ''}`.trimEnd()
+      : 'Paid'
   const rows = [
     { icon: <CheckIcon />, chip: 'done', label: 'Shop details', state: 'Done' },
     { icon: <CheckIcon />, chip: 'done', label: 'Location & hours', state: 'Done' },
@@ -136,6 +161,7 @@ export default function BusinessStatus({
       label: 'Document check',
       state: copy.state,
     },
+    { icon: <CheckIcon />, chip: 'done', label: 'Verification fee', state: feeLabel },
   ]
 
   function downloadInvoice(): void {
@@ -177,14 +203,20 @@ export default function BusinessStatus({
         </ul>
 
         {invoice && uid ? (
-          <button
-            type="button"
-            className="btn-primary biz-btn"
-            onClick={downloadInvoice}
-          >
-            <FileIcon />
-            Download invoice
-          </button>
+          <>
+            <button
+              type="button"
+              className="btn-secondary biz-btn biz-invoicebtn"
+              onClick={downloadInvoice}
+            >
+              <FileIcon />
+              Download invoice
+            </button>
+            <p className="biz-payfine">
+              Payment received{invoice.payment.paidAt ? ` · ${invoice.payment.paidAt}` : ''}.
+              A copy was also sent to your email and WhatsApp.
+            </p>
+          </>
         ) : null}
 
         {onPrimary && copy.cta ? (

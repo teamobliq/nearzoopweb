@@ -42,6 +42,8 @@ export type InvoiceData = {
   buyer: InvoiceBuyer
   payment: InvoicePayment
   shopUid: string | null
+  /** WhatsApp copy confirmed delivered (false for legacy payments). */
+  whatsappSent: boolean
 }
 
 /** The loose input shapes the builder accepts — the server writes the
@@ -56,6 +58,7 @@ type InvoiceSource = {
     status?: string | null
     via?: string | null
     at?: string | null
+    invoiceWhatsAppSent?: boolean | null
   } | null
   user?: { email?: string | null } | null
   shopUid?: string | null
@@ -97,6 +100,7 @@ export function buildInvoice({ shop, payment, user, shopUid }: InvoiceSource): I
       paidAt: sourcePayment?.at ?? null,
     },
     shopUid: shopUid ?? null,
+    whatsappSent: sourcePayment?.invoiceWhatsAppSent === true,
   }
 }
 

@@ -2,7 +2,7 @@
  * Registration invoice for a settled annual listing fee.
  *
  * settleFee (in settle.js) writes the payment record (status
- * 'captured') and flips the merchant's userType to 'business'; this module
+ * 'captured'); this module
  * then builds the invoice from the settled shop + payment + merchant
  * account and delivers it to the merchant through email (Resend) and
  * WhatsApp (Meta), then marks the payment record invoiceSent so a retry
@@ -87,11 +87,12 @@ export function invoiceText(invoice) {
   return lines.join('\n')
 }
 
-/** Resend sender — skipped (with a warning) when RESEND_API_KEY is unset. */
+/** Resend sender — skipped (with a warning) when RESEND_API_KEY is unset.
+    Returns true only when the email was actually accepted. */
 async function sendEmail({ invoice, to }) {
   if (!process.env.RESEND_API_KEY) {
     console.warn('invoice: RESEND_API_KEY not set — email skipped')
-    return
+    return false
   }
   const resend = new Resend(process.env.RESEND_API_KEY)
   const result = await resend.emails.send({
@@ -105,44 +106,91 @@ async function sendEmail({ invoice, to }) {
   })
   if (result?.error) {
     console.warn(`invoice: email send failed: ${result.error.message}`)
+    return false
   }
+  return true
 }
 
-/** Meta WhatsApp sender — skipped (with a warning) when the env is unset. */
+async function waPost(phoneNumberId, token, payload) {
+  const res = await fetch(`https://graph.facebook.com/v23.0/${phoneNumberId}/messages`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  const json = await res.json().catch(() => null)
+  if (!res.ok) {
+    const code = json?.error?.code ?? null
+    const title = json?.error?.error_data?.details || json?.error?.message || res.status
+    console.warn(`invoice: WhatsApp send failed: ${res.status} code=${code} ${String(title).slice(0, 200)}`)
+    return { ok: false, error: `${code ?? res.status}: ${title}` }
+  }
+  return { ok: true, waId: json?.messages?.[0]?.id ?? null }
+}
+const waResult = async (promise) => promise
+
+/** Meta WhatsApp sender. `to` MUST be digits only (no '+') — the '+91…'
+    form returned by whatsappRecipient() previously was rejected by Meta.
+    Returns { ok, error? } — only true when Meta accepted the message.
+    A free-text message only lands inside the 24h customer-service
+    window (user messaged us first); outside it Meta returns 131047.
+    When WHATSAPP_INVOICE_TEMPLATE_NAME is set, an approved utility
+    template is tried first and free text is the fallback. */
 async function sendWhatsApp({ invoice, to }) {
   const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID
   const token = process.env.WHATSAPP_ACCESS_TOKEN
   if (!phoneNumberId || !token) {
     console.warn('invoice: WHATSAPP_PHONE_NUMBER_ID / WHATSAPP_ACCESS_TOKEN not set — skipped')
-    return
+    return { ok: false, error: 'whatsapp env not set' }
   }
-  const res = await fetch(`https://graph.facebook.com/v23.0/${phoneNumberId}/messages`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
+  const templateName = process.env.WHATSAPP_INVOICE_TEMPLATE_NAME
+  if (templateName) {
+    const amount = invoice.payment.amount != null
+      ? `${invoice.payment.amount} ${invoice.payment.currency ?? ''}`.trimEnd()
+      : '—'
+    const params = [
+      invoice.buyer.name,
+      invoice.buyer.name,
+      invoice.invoiceNo,
+      amount,
+      invoice.payment.status ?? 'captured',
+      invoice.payment.paymentId ?? '—',
+      invoice.payment.paidAt ?? invoice.issuedAt,
+    ]
+    const tpl = await waResult(waPost(phoneNumberId, token, {
       messaging_product: 'whatsapp',
       recipient_type: 'individual',
       to,
-      type: 'text',
-      text: { body: invoiceText(invoice) },
-    }),
-  })
-  if (!res.ok) {
-    const json = await res.json().catch(() => null)
-    console.warn(`invoice: WhatsApp send failed: ${res.status} ${JSON.stringify(json)?.slice(0, 200)}`)
+      type: 'template',
+      template: {
+        name: templateName,
+        language: { code: process.env.WHATSAPP_INVOICE_TEMPLATE_LANGUAGE || 'en' },
+        components: [
+          { type: 'body', parameters: params.map((text) => ({ type: 'text', text: String(text) })) },
+        ],
+      },
+    }))
+    if (tpl.ok) return tpl
   }
+  return waPost(phoneNumberId, token, {
+    messaging_product: 'whatsapp',
+    recipient_type: 'individual',
+    to,
+    type: 'text',
+    text: { body: invoiceText(invoice) },
+  })
 }
 
 /** WhatsApp `to` from the account's whatsappNumber, falling back to the
-    shop's customer phone. Accepts "+91…", "91…"(12 digits) or 10 digits. */
+    shop's customer phone. Meta requires digits only — NEVER a leading
+    '+', which it rejects. Accepts "+91…", "91…"(12 digits) or 10 digits
+    on input and always returns bare international digits. */
 function whatsappRecipient(user, shop) {
   const raw = user?.whatsappNumber ?? shop?.customerPhone ?? null
   if (!raw) return null
-  const text = String(raw).trim()
-  if (text.startsWith('+')) return text
-  const digits = text.replace(/\D/g, '')
-  if (digits.startsWith('91') && digits.length === 12) return `+${digits}`
-  if (digits.length === 10) return `+91${digits}`
+  const digits = String(raw).replace(/\D/g, '')
+  if (digits.startsWith('91') && digits.length === 12) return digits
+  if (digits.length === 10) return `91${digits}`
+  if (digits.length > 10) return digits
   return null
 }
 
@@ -160,30 +208,57 @@ export async function deliverInvoice({ firestore, shopUid }) {
     const paymentSnap = await firestore.collection('payments').doc(shop.paymentId).get()
     if (!paymentSnap.exists()) return
     const payment = paymentSnap.data()
-    if (payment.invoiceSent) return
     const userSnap = await firestore.collection('users').doc(shopUid).get()
     const user = userSnap.exists() ? userSnap.data() : null
     const invoice = buildInvoice({ shop, payment, user, shopUid })
 
-    if (user?.email) {
+    // Per-channel delivery state. Legacy docs only carry invoiceSent
+    // (written even on failure by the old code) — treat that as "email
+    // done, WhatsApp unknown" so existing merchants still get the
+    // WhatsApp copy instead of being skipped forever.
+    const legacy = payment.invoiceSent === true && payment.invoiceWhatsAppSent === undefined
+    let emailDone = payment.invoiceEmailSent ?? (payment.invoiceSent === true && !user?.email ? false : legacy || payment.invoiceEmailSent === true)
+    if (!user?.email) emailDone = true // nothing to send
+    let whatsappDone = payment.invoiceWhatsAppSent === true
+    const to = whatsappRecipient(user, shop)
+    if (!to) whatsappDone = true // no reachable number — nothing to send
+    if (emailDone && whatsappDone) return
+
+    const patch = { invoiceAttemptedAt: new Date().toISOString() }
+    if (!emailDone && user?.email) {
       try {
-        await sendEmail({ invoice, to: user.email })
+        if (await sendEmail({ invoice, to: user.email })) {
+          emailDone = true
+          patch.invoiceEmailSent = true
+        }
       } catch (err) {
         console.warn(`invoice: email delivery failed: ${err?.message ?? err}`)
+        patch.invoiceError = `email: ${err?.message ?? err}`
       }
     }
-    const to = whatsappRecipient(user, shop)
-    if (to) {
+    let waId = payment.invoiceWaId ?? null
+    if (!whatsappDone && to) {
       try {
-        await sendWhatsApp({ invoice, to })
+        const result = await sendWhatsApp({ invoice, to })
+        if (result?.ok) {
+          whatsappDone = true
+          patch.invoiceWhatsAppSent = true
+          waId = result.waId ?? null
+          if (waId) patch.invoiceWaId = waId
+        } else if (result?.error) {
+          patch.invoiceWhatsAppError = result.error
+        }
       } catch (err) {
         console.warn(`invoice: WhatsApp delivery failed: ${err?.message ?? err}`)
+        patch.invoiceWhatsAppError = String(err?.message ?? err)
       }
     }
+    // Fully delivered (or nothing left to deliver): stop retrying.
+    patch.invoiceSent = emailDone && whatsappDone
     try {
-      await paymentSnap.ref.update({ invoiceSent: true })
+      await paymentSnap.ref.update(patch)
     } catch (err) {
-      console.warn(`invoice: could not mark invoiceSent: ${err?.message ?? err}`)
+      console.warn(`invoice: could not mark invoice delivery: ${err?.message ?? err}`)
     }
   } catch (err) {
     console.warn(`invoice: delivery failed: ${err?.message ?? err}`)

@@ -1126,6 +1126,11 @@ a.biz-shoprow {
   margin-top: 1.5rem;
 }
 
+.biz-invoicebtn {
+  margin-top: 1.25rem;
+  width: 100%;
+}
+
 .biz-payfine {
   margin: 0.9rem 0 0;
   color: var(--color-stone);
