@@ -23,7 +23,7 @@ type Props = {
 }
 
 /** The offers tab: every offer across all shops, joined with shop names.
-    Rows are a compact summary; clicking one opens the full review dialog. */
+    Cards are a compact summary; clicking one opens the full review dialog. */
 export default function AdminOffers({ offers, shops, loading, onDecide, onDelete }: Props) {
   // Which offer's dialog is open, keyed "shopUid/offerId" — the dialog
   // re-reads the live entry, so a verdict updates it in place.
@@ -75,46 +75,28 @@ export default function AdminOffers({ offers, shops, loading, onDecide, onDelete
         />
       </div>
 
-      <div className="admin-card admin-tablewrap">
-        {rows.length === 0 ? (
+      {rows.length === 0 ? (
+        <div className="admin-card">
           <p className="admin-empty">
             {offers.length === 0
               ? 'No offers yet — submitted offers appear here for review.'
               : 'No offers match this search.'}
           </p>
-        ) : (
-          <table className="admin-table admin-offertable">
-            <colgroup>
-              <col className="w-offer" />
-              <col className="w-shop" />
-              <col className="w-status" />
-              <col className="w-discount" />
-              <col className="w-window" />
-            </colgroup>
-            <thead>
-              <tr>
-                <th>Offer</th>
-                <th>Shop</th>
-                <th>Status</th>
-                <th>Discount</th>
-                <th>Window</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((entry) => (
-                <OfferRow
-                  key={`${entry.shopUid}/${entry.offer.id}`}
-                  entry={entry}
-                  shopName={names.get(entry.shopUid) ?? `${entry.shopUid.slice(0, 8)}…`}
-                  onOpen={() =>
-                    setOpenKey(`${entry.shopUid}/${entry.offer.id}`)
-                  }
-                />
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+        </div>
+      ) : (
+        <ul className="admin-shopgrid">
+          {rows.map((entry) => (
+            <OfferCard
+              key={`${entry.shopUid}/${entry.offer.id}`}
+              entry={entry}
+              shopName={names.get(entry.shopUid) ?? `${entry.shopUid.slice(0, 8)}…`}
+              onOpen={() =>
+                setOpenKey(`${entry.shopUid}/${entry.offer.id}`)
+              }
+            />
+          ))}
+        </ul>
+      )}
       {openEntry && (
         <OfferDialog
           entry={openEntry}
@@ -176,9 +158,8 @@ function termsLine(offer: OfferRecord): string | null {
   return bits.length ? bits.join(' · ') : null
 }
 
-/** One summary row. The whole row opens the dialog; the title stays a real
-    button so keyboard users get the same action. */
-function OfferRow({
+// One summary card. The whole card opens the dialog.
+function OfferCard({
   entry,
   shopName,
   onOpen,
@@ -189,39 +170,50 @@ function OfferRow({
 }) {
   const { offer } = entry
   const when = rel(offer.submittedAt ?? offer.createdAt)
+  const photo = (offer.photos ?? [])[0] ?? null
 
   return (
-    <tr className="admin-offerrow-row" onClick={onOpen}>
-      <td data-label="Offer">
-        <button
-          type="button"
-          className="admin-offerlink"
-          onClick={(event) => {
-            event.stopPropagation()
-            onOpen()
-          }}
-        >
-          {offer.title || offer.id}
-        </button>
-        {(offer.ref || when) && (
-          <span className="admin-cellsub">
-            {[offer.ref, when].filter(Boolean).join(' · ')}
+    <li>
+      <button
+        type="button"
+        className="admin-shopcard"
+        onClick={onOpen}
+        aria-label={`Review ${offer.title || offer.id}`}
+      >
+        <span className="admin-shopcardhead">
+          {photo ? (
+            <img className="admin-shopcardphoto" src={photo} alt="" />
+          ) : (
+            <span className="admin-shopcardphoto admin-shopcardmono" aria-hidden="true">
+              {(offer.title || '?').trim().charAt(0).toUpperCase() || '?'}
+            </span>
+          )}
+          <span className="admin-shopcardtitle">
+            <span className="admin-cellmain">{offer.title || offer.id}</span>
+            <span className="admin-cellsub">
+              {[offer.ref, when].filter(Boolean).join(' · ') || '—'}
+            </span>
           </span>
-        )}
-      </td>
-      <td data-label="Shop">{shopName}</td>
-      <td data-label="Status">
-        <span className={`admin-chip admin-chip-${offer.status ?? 'draft'}`}>
-          {offer.status ?? 'draft'}
+          <span className={`admin-chip admin-chip-${offer.status ?? 'draft'}`}>
+            {offer.status ?? 'draft'}
+          </span>
         </span>
-      </td>
-      <td className="admin-nowrap" data-label="Discount">{dealLabel(offer)}</td>
-      <td className="admin-nowrap" data-label="Window">
-        {offer.startsAt && offer.endsAt
-          ? `${fmtWhen(offer.startsAt)} → ${fmtWhen(offer.endsAt)}`
-          : '—'}
-      </td>
-    </tr>
+        <span className="admin-shopcardmeta">
+          <span><em>Shop</em>{shopName}</span>
+          <span><em>Discount</em>{dealLabel(offer)}</span>
+          <span>
+            <em>Window</em>
+            {offer.startsAt && offer.endsAt
+              ? `${fmtWhen(offer.startsAt)} → ${fmtWhen(offer.endsAt)}`
+              : '—'}
+          </span>
+          <span><em>Submitted</em>{when || '—'}</span>
+        </span>
+        {offer.reviewNote && (
+          <span className="admin-offernote">{offer.reviewNote}</span>
+        )}
+      </button>
+    </li>
   )
 }
 
