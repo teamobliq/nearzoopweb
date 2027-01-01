@@ -126,13 +126,6 @@ const TAB_ICON: Record<Tab, ReactNode> = {
   ),
 }
 
-const TAB_SUBTITLE: Record<Tab, string> = {
-  overview: 'Live totals, fee revenue and the latest shop activity.',
-  shops: 'Every merchant — verify, pause or export the roster.',
-  offers: 'Submitted offers awaiting a verdict, and everything live.',
-  reports: 'Customer reports and redemption disputes to resolve.',
-  users: 'Every signed-in account on NearZoop.',
-}
 
 function tabFromUrl(): Tab {
   const raw = new URLSearchParams(window.location.search).get('tab')
@@ -287,26 +280,7 @@ export default function AdminPanel() {
     setError('')
   }
 
-  function exportShops(): void {
-    downloadCsv('nearzoop-shops.csv', [
-      ['uid', 'name', 'owner', 'phone', 'category', 'address', 'status', 'feePaid', 'feeExpiry', 'updated'],
-      ...(shops ?? []).map(({ uid, shop }) => [
-        uid, shop.name, shop.ownerName ?? '', shop.customerPhone ?? '', shop.category ?? '',
-        shop.address ?? '', shop.verification ?? 'pending', shop.paymentDone ? 'yes' : 'no',
-        shop.feeExpiresAt ?? '', shop.updatedAt?.toDate?.()?.toISOString() ?? '',
-      ]),
-    ])
-  }
 
-  function exportOffers(): void {
-    downloadCsv('nearzoop-offers.csv', [
-      ['shopUid', 'offerId', 'title', 'status', 'discount', 'starts', 'ends', 'views', 'saves', 'redemptions'],
-      ...(offers ?? []).map(({ shopUid, offer }) => [
-        shopUid, offer.id, offer.title ?? '', offer.status ?? 'draft', offer.discountLabel ?? '',
-        offer.startsAt ?? '', offer.endsAt ?? '', offer.views ?? 0, offer.saves ?? 0, offer.redemptions ?? 0,
-      ]),
-    ])
-  }
 
   function exportReports(): void {
     downloadCsv('nearzoop-reports.csv', [
@@ -466,12 +440,6 @@ export default function AdminPanel() {
             ))}
           </nav>
 
-          <div className="admin-sideexports">
-            <span className="admin-sidegroup">Export</span>
-            <button type="button" className="admin-sidetool" onClick={exportShops}>Shops CSV</button>
-            <button type="button" className="admin-sidetool" onClick={exportOffers}>Offers CSV</button>
-            <button type="button" className="admin-sidetool" onClick={exportReports}>Reports CSV</button>
-          </div>
 
           <div className="admin-sideaccount">
             <span className="admin-sideemail" title={myEmail}>{myEmail}</span>
@@ -490,11 +458,7 @@ export default function AdminPanel() {
 
         <div className="admin-main">
           <header className="admin-contentbar">
-            <div>
-              <h1 className="admin-contenttitle">{TAB_LABEL[tab]}</h1>
-              <p className="admin-contentsub">{TAB_SUBTITLE[tab]}</p>
-            </div>
-            <span className="admin-livepill"><span className="admin-livedot" aria-hidden="true" />Live</span>
+            <h1 className="admin-contenttitle">{TAB_LABEL[tab]}</h1>
           </header>
 
         {(shopsError || offerErrors.size > 0 || usersError) && (

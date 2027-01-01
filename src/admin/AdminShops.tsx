@@ -23,21 +23,10 @@ type Props = {
   onSetHoliday: (uid: string, paused: boolean) => Promise<void>
 }
 
-type FilterKey = 'all' | 'verified' | 'pending' | 'failed' | 'setup'
-
-const FILTERS: Array<{ key: FilterKey; label: string }> = [
-  { key: 'all', label: 'All' },
-  { key: 'verified', label: 'Verified' },
-  { key: 'pending', label: 'Pending' },
-  { key: 'failed', label: 'Failed' },
-  { key: 'setup', label: 'In setup' },
-]
-
-/** The shops tab: searchable, filterable table of every merchant plus a
+/** The shops tab: searchable table of every merchant plus a
     detail drawer where verifications are approved or rejected. */
 export default function AdminShops({ shops, users, loading, selectedShopUid, onSetVerification, onSetHoliday }: Props) {
   const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState<FilterKey>('all')
   const [openUid, setOpenUid] = useState<string | null>(null)
 
   // The Overview's "latest activity" rows jump straight into this drawer.
@@ -45,18 +34,8 @@ export default function AdminShops({ shops, users, loading, selectedShopUid, onS
     if (selectedShopUid) setOpenUid(selectedShopUid)
   }, [selectedShopUid])
 
-  const counts: Record<FilterKey, number> = {
-    all: shops.length,
-    verified: 0,
-    pending: 0,
-    failed: 0,
-    setup: 0,
-  }
-  for (const entry of shops) counts[statusOf(entry.shop)] += 1
-
   const q = query.trim().toLowerCase()
   const rows = shops.filter((entry) => {
-    if (filter !== 'all' && statusOf(entry.shop) !== filter) return false
     if (!q) return true
     const shop = entry.shop
     const email = users.find((user) => user.uid === entry.uid)?.email ?? ''
@@ -82,19 +61,6 @@ export default function AdminShops({ shops, users, loading, selectedShopUid, onS
           onChange={(event) => setQuery(event.target.value)}
           aria-label="Search shops"
         />
-        <div className="admin-filterchips">
-          {FILTERS.map((entry) => (
-            <button
-              key={entry.key}
-              type="button"
-              className={`admin-filter${filter === entry.key ? ' is-active' : ''}`}
-              aria-pressed={filter === entry.key}
-              onClick={() => setFilter(entry.key)}
-            >
-              {entry.label} · {counts[entry.key]}
-            </button>
-          ))}
-        </div>
       </div>
 
       <div className="admin-card admin-tablewrap">
