@@ -553,9 +553,13 @@ export default function AdminPanel() {
         {tab === 'users' && (
           <AdminUsers
             users={users ?? []}
-            shops={(shops ?? []).map(({ uid, shop }) => ({ uid, name: shop.name }))}
+            shops={shops ?? []}
             loading={users === null}
             onRefresh={() => setRefreshNonce((n) => n + 1)}
+            onOpenShop={(uid) => {
+              setSelectedShopUid(uid)
+              selectTab('shops')
+            }}
           />
         )}
         </div>
