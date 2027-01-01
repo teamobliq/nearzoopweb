@@ -48,6 +48,7 @@ export function buildInvoice({ shop, payment, user, shopUid }) {
       paidAt: payment?.at ?? null,
     },
     shopUid: shopUid ?? null,
+    shopName: shop?.name || null,
   }
 }
 
@@ -157,7 +158,7 @@ async function sendWhatsApp({ invoice, to }) {
       : '—'
     const params = [
       invoice.buyer.name,
-      invoice.buyer.name,
+      invoice.shopName || invoice.buyer.name,
       invoice.invoiceNo,
       amount,
       invoice.payment.status ?? 'captured',
