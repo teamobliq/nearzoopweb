@@ -389,11 +389,16 @@ function stepValid(draft: Draft, step: number): boolean {  if (step === 0) {
     if (!draft.startsAt || !draft.endsAt) return false
     const start = new Date(draft.startsAt).getTime()
     const end = new Date(draft.endsAt).getTime()
+    // A start at/before now is fine — the offer goes live on approval
+    // (approvedStatus treats past start + future end as live). The old
+    // "start within 5 min of now" rule silently blocked same-day midnight
+    // starts once the day moved on, with no error shown. Only the end
+    // must be in the future and after the start.
     return (
       Number.isFinite(start) &&
       Number.isFinite(end) &&
       end > start &&
-      start >= Date.now() - 5 * 60 * 1000
+      end > Date.now()
     )
   }
   return draft.honour
@@ -810,7 +815,15 @@ export default function BusinessOfferCreate({
       </div>
       <p className="biz-hint">
         Offers disappear from the app automatically at the end time.
+        A start at or before now is fine — the offer goes live once approved.
       </p>
+      {draft.endsAt && draft.startsAt && (
+        new Date(draft.endsAt).getTime() <= new Date(draft.startsAt).getTime() ? (
+          <p className="biz-hint" role="alert">Ends must be after Starts.</p>
+        ) : new Date(draft.endsAt).getTime() <= Date.now() ? (
+          <p className="biz-hint" role="alert">Pick an end date in the future.</p>
+        ) : null
+      )}
 
       <span className="biz-label biz-field">Who can use it</span>
       <div className="biz-optlist">
