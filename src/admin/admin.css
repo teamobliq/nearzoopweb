@@ -366,6 +366,7 @@
 .admin-sideaccount {
   display: grid;
   gap: 0.55rem;
+  margin-top: auto;
   padding-top: 1.1rem;
   border-top: 2px solid rgba(251, 246, 236, 0.18);
 }

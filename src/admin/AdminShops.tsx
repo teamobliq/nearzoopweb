@@ -25,6 +25,12 @@ type Props = {
 
 /** The shops tab: searchable table of every merchant plus a
     detail drawer where verifications are approved or rejected. */
+function phoneLabel(raw: string | undefined): string {
+  const digits = (raw ?? '').replace(/\D/g, '')
+  const local = digits.length > 10 ? digits.slice(-10) : digits
+  return local ? `+91 ${local}` : raw ?? ''
+}
+
 export default function AdminShops({ shops, users, loading, selectedShopUid, onSetVerification, onSetHoliday }: Props) {
   const [query, setQuery] = useState('')
   const [openUid, setOpenUid] = useState<string | null>(null)
@@ -103,7 +109,7 @@ export default function AdminShops({ shops, users, loading, selectedShopUid, onS
                   <td data-label="Owner">{entry.shop.ownerName || '—'}</td>
                   <td data-label="Phone">
                     {entry.shop.customerPhone
-                      ? `+91 ${entry.shop.customerPhone}`
+                      ? phoneLabel(entry.shop.customerPhone)
                       : '—'}
                   </td>
                   <td data-label="Locality">
@@ -258,7 +264,7 @@ function ShopDrawer({
           <div>
             <dt>Customer phone</dt>
             <dd>
-              {shop.customerPhone ? `+91 ${shop.customerPhone}` : '—'}
+              {shop.customerPhone ? phoneLabel(shop.customerPhone) : '—'}
               {shop.customerPhone && !shop.showPhone ? ' · hidden' : ''}
             </dd>
           </div>
