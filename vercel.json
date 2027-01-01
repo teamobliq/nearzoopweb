@@ -19,7 +19,7 @@
   "crons": [
     {
       "path": "/api/process-scheduled",
-      "schedule": "*/10 * * * *"
+      "schedule": "0 9 * * *"
     }
   ]
 }
